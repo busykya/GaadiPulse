@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2 (December 2026)
+- Choose your vehicle by brand, model, engine and variant: about 950 models sold in India, including expected and older ones.
+- Expenses such as tolls, parking and fines, with a 12-month cost breakdown and cost per km.
+- Papers: photos and expiry reminders for RC, insurance, PUC, licence and more.
+
 ## 1.1 (December 2026)
 - New Drive mode: large speed, speed limit warning, music keys, navigation, calls, app shortcuts and SOS.
 - GPS speed when no adapter is connected.

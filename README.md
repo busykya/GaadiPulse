@@ -15,7 +15,7 @@ Built with Indian drivers in mind: ₹, km/L, CNG + petrol cars, PUC, insurance 
 
 *Screens show the built-in demo car and sample data.*
 
-> **Status: version 1.1, early release.** The adapter engine is tested against a demo car and an independent ELM327 emulator. It has not yet been proven on real phones, adapters and cars. Reports are welcome in [Issues](../../issues).
+> **Status: version 1.2, early release.** The adapter engine is tested against a demo car and an independent ELM327 emulator. It has not yet been proven on real phones, adapters and cars. Reports are welcome in [Issues](../../issues).
 
 ## What it offers
 
@@ -47,7 +47,22 @@ One uncluttered screen with large buttons for a phone mount, tablet or Android h
 - Route coloured by speed, idling, hard braking, and estimated fuel and cost.
 - Find my car, business trip tag, and CSV export.
 
-### Service and papers
+### Pick your vehicle from a list
+- 77 brand entries and about 950 models sold in India: cars, bikes and scooters in petrol, diesel, CNG, hybrid and electric.
+- Choose brand, then model, engine and variant. Each list follows from the one before, and the fuel and engine size fill in for you.
+- Models are grouped as on sale, expected soon, and older ones still on the road. Anything missing can be typed in.
+
+<img src="docs/vehicle.png" width="24%" alt="Choosing brand, model, engine and variant"> <img src="docs/costs.png" width="24%" alt="Running cost by type"> <img src="docs/papers.png" width="24%" alt="Papers with expiry dates">
+
+### Running cost
+- Add tolls, parking, fines, cleaning, EMI and other expenses beside fuel and service.
+- See where the last 12 months of money went, and the full cost per km.
+
+### Papers
+- Keep photos of the RC, insurance, PUC, licence and more, with reminders 30 days, 7 days and on the day they expire.
+- Photos stay in the app's private storage and are left out of cloud backup.
+
+### Service
 - Reminders by distance, date, or whichever comes first.
 - Ready-made items for cars, bikes, CNG and electric vehicles, plus PUC, insurance and road tax.
 - Service history with costs, and a printable PDF report.
@@ -75,6 +90,7 @@ For a Wi-Fi adapter, join its Wi-Fi network first, then use **Connect over Wi-Fi
 - Most cars sold in India from about 2010 speak OBD-II; earlier ones vary. Bikes need a 6-pin to OBD-II cable.
 - Fuel use from the adapter is an estimate. Correct it against a full-tank fill in the vehicle's settings.
 - Clearing a code does not repair the fault. The scan covers what the car reports through standard OBD-II, so airbag and ABS faults may not appear.
+- The vehicle list was compiled in December 2026 from public launch lists and general knowledge. Variant names change often, so check them against your papers. [Tell us](../../issues) about mistakes; the list is in `app/src/main/assets/vehicles.js`.
 - Service intervals are typical values. Your owner's manual is the authority.
 - SOS is not automatic crash detection and does not replace calling 112.
 - Set the phone up before you drive, and do not operate it while driving.
@@ -94,7 +110,7 @@ These are plans, not promises, and the order may change with feedback.
 - Automatic crash alert, only once it is proven reliable
 - Weather on the way
 - Street map behind trip routes
-- Photos of bills and receipts in the service history
+- Photos of bills in the service history
 - Home screen widgets
 - Hindi and other Indian languages
 - Ready-made sensor sets for popular Indian cars

@@ -50,6 +50,7 @@ h2{font-size:1.3rem}h3{font-size:1.1rem}
 .item .t small,.small{font-size:.92rem;color:var(--soft);line-height:1.35}
 .item .v{text-align:right;white-space:nowrap;font-weight:600}
 .empty{padding:1.4rem 1rem;text-align:center;color:var(--soft)}
+.item .t small.red{color:var(--red)}.item .t small.amber{color:var(--amber)}
 /* live */
 #dial{display:block;width:100%;max-width:21rem;margin:0 auto}
 #dial text{font-family:C,sans-serif;font-weight:700;fill:var(--ink)}
@@ -87,6 +88,9 @@ h2{font-size:1.3rem}h3{font-size:1.1rem}
 .dfoot{display:flex;gap:.6rem}.dfoot .btn{flex:1;min-height:3.6rem}.sosb{width:100%;min-height:4.5rem;font-size:1.3rem;margin-top:.8rem}
 @media (orientation:landscape){#drive{grid-template:1fr/1fr 1.15fr;gap:1.2rem}.dspeed .num{font-size:min(24vw,42vh)}.dleft{justify-content:space-between}}
 @media print{#drive,#hud{display:none!important}}
+.cost{display:grid;grid-template-columns:1fr auto;gap:.1rem .8rem;margin-top:.8rem}.cost i{grid-column:1/-1;height:.4rem;background:var(--track);border-radius:9px;overflow:hidden}.cost u{display:block;height:100%;background:var(--blue);border-radius:9px}
+.shots{display:grid;grid-template-columns:1fr 1fr;gap:.7rem;margin-bottom:.8rem}.shots img{width:100%;height:7.5rem;object-fit:cover;border-radius:.6rem;display:block}.shots button{width:100%}.shots .btn{margin-top:.4rem}
+select:disabled{opacity:.6}
 /* sheets */
 .sheet{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;z-index:5;animation:up .18s ease-out}
 @keyframes up{from{transform:translateY(24px);opacity:0}}

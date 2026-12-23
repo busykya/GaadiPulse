@@ -4,7 +4,7 @@ from playwright.sync_api import sync_playwright
 out = pathlib.Path(sys.argv[1]); out.mkdir(exist_ok=True)
 root = pathlib.Path(__file__).resolve().parent.parent / 'app/src/main/assets/index.html'
 MOCK = '''(()=>{const c=(m,a)=>{const x=new XMLHttpRequest();x.open('POST','http://127.0.0.1:8099/call',false);x.send(JSON.stringify([m,a]));return x.responseText};
-const T={hasPerm:()=>true,isHome:()=>false,appIcon:()=>'',fix:()=>'{"lat":19.2047,"lon":72.8397}',apps:()=>'[{"pkg":"com.maps","name":"Maps"},{"pkg":"com.music","name":"Music"}]',save:(...a)=>c('save',a)==='true'};
+const PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';const T={pickImage:i=>setTimeout(()=>App.on('image',{id:i}),50),image:()=>PNG,hasPerm:()=>true,isHome:()=>false,appIcon:()=>'',fix:()=>'{"lat":19.2047,"lon":72.8397}',apps:()=>'[{"pkg":"com.maps","name":"Maps"},{"pkg":"com.music","name":"Music"}]',save:(...a)=>c('save',a)==='true'};
 window.Native=new Proxy({},{get:(_,m)=>T[m]||((...a)=>c(m,a))});
 (async()=>{for(;;){try{const r=await(await fetch('http://127.0.0.1:8099/events')).json();for(const e of r)window.App&&App.on(e[0],e[1])}catch(e){await new Promise(r=>setTimeout(r,300))}}})()})()'''
 bad = 0
@@ -20,7 +20,17 @@ with sync_playwright() as p:
     A = lambda a, v=None: g.click(f'[data-a="{a}"]' + (f'[data-v="{v}"]' if v else '') + ' >> visible=true')
     day = lambda n: (D.date.today() - D.timedelta(days=n)).isoformat()
     shot('01-welcome'); A('vehicle'); 
-    for k, v in dict(name='Swift VXi', cc='1197', year='2021', odo='40000', plate='mh 47 ab 1234').items(): g.fill(f'[name={k}]', v)
+    # picking a brand narrows models, a model narrows engines, and both fill in fuel and cc
+    val = lambda n: g.input_value(f'.sheet [name={n}]'); pick = lambda n, v: g.select_option(f'.sheet [name={n}]', v)
+    pick('brand', 'Maruti Suzuki'); shot('40-pick-model'); pick('model', 'Grand Vitara'); pick('engine', '1.5 Strong hybrid'); check('engine fills fuel and size', (val('fuel'), val('cc')) == ('hybrid', '1490'), (val('fuel'), val('cc')))
+    pick('brand', 'Hyundai'); check('new brand clears model', val('model') == '' and g.locator('.sheet [name=engine]').count() == 0)
+    models = g.eval_on_selector_all('.sheet [name=model] option', 'e=>e.map(x=>x.value)'); check('models follow brand', 'Creta' in models and 'Swift' not in models, len(models))
+    g.click('.sheet [data-t=bike]'); brands = g.eval_on_selector_all('.sheet [name=brand] option', 'e=>e.map(x=>x.value)'); check('bikes have their own brands', 'Royal Enfield' in brands and 'Maruti Suzuki' not in brands, len(brands))
+    pick('brand', 'Royal Enfield'); pick('model', 'Himalayan 750'); check('bike fills name and cc', (val('name'), val('cc')) == ('Himalayan 750', '743'), (val('name'), val('cc')))
+    pick('brand', 'Ather'); pick('model', '450X'); check('electric', val('fuel') == 'ev'); g.click('.sheet [data-t=car]')
+    pick('brand', 'Maruti Suzuki'); pick('model', 'Swift'); g.fill('[name=name]', ''); g.click('[data-x=ok]'); check('asks for name or engine', g.locator('.sheet').count() == 1)
+    pick('engine', '1.2 CNG'); check('CNG', val('fuel') == 'cng'); pick('engine', '1.2 Petrol'); pick('trim', 'VXi'); check('name follows model and variant', val('name') == 'Swift VXi', val('name'))
+    for k, v in dict(year='2021', odo='40000', plate='mh 47 ab 1234').items(): g.fill(f'[name={k}]', v)
     shot('02-vehicle'); g.click('[data-x=ok]'); g.wait_for_timeout(200)
     # fuel: two full fills must give a tank-to-tank figure
     A('tab', 'fuel'); shot('03-fuel-empty')
@@ -40,6 +50,11 @@ with sync_playwright() as p:
     rem = json.loads(json.loads(g.evaluate("(()=>{syncReminders();return Native.load('last_remind')})()"))[0]); check('reminders scheduled', len(rem) > 0, rem[0])
     A('careAdd'); shot('07-care-add'); g.click('.wrap .btn >> nth=4'); g.click('[data-x=ok]'); g.wait_for_timeout(100)
     A('careTab', 'log'); shot('08-history'); A('report'); g.wait_for_timeout(100); g.pdf(path=str(out / 'report.pdf'), format='A4')
+    A('expense'); g.select_option('[name=cat]', 'Parking'); g.fill('[name=cost]', '120'); g.click('[data-x=ok]'); g.wait_for_timeout(150); t = g.inner_text('#main'); check('running cost adds fuel, papers and parking', all(x in t for x in ['Fuel', 'Insurance and tax', 'Parking', 'Per km, all costs']) and '31,749' in t, t[:140].replace('\n', ' ')); shot('41-costs')
+    A('careTab', 'docs'); shot('42-papers-empty'); A('docNew'); g.select_option('[name=kind]', 'PUC certificate'); g.fill('[name=expiry]', day(-12)); g.click('[data-x=photo]'); g.wait_for_timeout(250); check('photo added', g.locator('.shots img').count() == 1); shot('43-paper'); g.click('[data-x=ok]'); g.wait_for_timeout(150)
+    A('docNew'); g.select_option('[name=kind]', 'Insurance'); g.fill('[name=expiry]', day(3)); g.click('[data-x=ok]'); g.wait_for_timeout(150); t = g.inner_text('#main'); check('papers show expiry', '12 days left, 1 photo' in t and 'Expired' in t); shot('44-papers')
+    rem = json.loads(json.loads(g.evaluate("Native.load('last_remind')"))[0]); check('paper reminders', any(x['title'].startswith('PUC certificate') and '7 days' in x['text'] for x in rem))
+    A('garage'); g.click('.sheet [data-a=vehicle][data-v]'); g.wait_for_timeout(200); check('edit reopens the picks', (val('brand'), val('model'), val('engine'), val('trim')) == ('Maruti Suzuki', 'Swift', '1.2 Petrol', 'VXi')); shot('45-edit'); g.evaluate('App.back();App.back()')
     # live on the demo car
     A('tab', 'live'); shot('09-live-off'); A('demo'); g.wait_for_timeout(9000); shot('10-live')
     check('dial shows speed', g.inner_text('#spd') if False else g.text_content('#spd') != '–', g.text_content('#spd') + ' ' + g.text_content('#rpmT'))

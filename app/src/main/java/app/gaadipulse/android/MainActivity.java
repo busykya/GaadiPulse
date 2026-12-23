@@ -45,11 +45,11 @@ import java.util.Set;
 
 /** Hosts the bundled interface and gives it a narrow bridge to the car, storage and system dialogs. */
 public class MainActivity extends Activity implements Hub.Ui {
-    private static final int EXPORT = 1, IMPORT = 2, BT_ON = 3, PERM = 10;
+    private static final int EXPORT = 1, IMPORT = 2, BT_ON = 3, PHOTO = 4, PERM = 10;
     private WebView web;
     private Hub hub;
     private boolean pageReady;
-    private String exportText;
+    private String exportText, photoId;
     private String permKind;
     private boolean scanning, immersive, dark = true;
     private volatile boolean wantGps;
@@ -197,7 +197,22 @@ public class MainActivity extends Activity implements Hub.Ui {
     @Override protected void onActivityResult(int code, int result, Intent data) {
         if (code == BT_ON) { if (result == RESULT_OK) scan(); else emit("scanDone", new JSONObject()); return; }
         if (result != RESULT_OK || data == null || data.getData() == null) return;
-        Uri u = data.getData();
+        final Uri u = data.getData();
+        if (code == PHOTO) {
+            final String id = photoId;
+            if (id == null) return;
+            photoId = null;
+            new Thread("photo") {
+                @Override public void run() {
+                    try {
+                        Photos.store(MainActivity.this, u, hub.store.image(id));
+                        emit("image", new JSONObject().put("id", id));
+                    } catch (IOException e) { toast("Could not use that photo"); }
+                    catch (JSONException ignored) { } catch (SecurityException e) { toast("Could not open that photo"); }
+                }
+            }.start();
+            return;
+        }
         try {
             if (code == EXPORT && exportText != null) {
                 OutputStream o = getContentResolver().openOutputStream(u);
@@ -331,6 +346,26 @@ public class MainActivity extends Activity implements Hub.Ui {
                 }
             });
         }
+        @JavascriptInterface public void pickImage(final String id) {
+            hub.store.image(id);                          // rejects a bad id before anything opens
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    photoId = id;
+                    launch(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PHOTO);
+                }
+            });
+        }
+        @JavascriptInterface public String image(String id) {
+            try {
+                java.io.File f = hub.store.image(id);
+                byte[] b = new byte[(int) f.length()];
+                java.io.DataInputStream in = new java.io.DataInputStream(new java.io.FileInputStream(f));
+                try { in.readFully(b); } finally { in.close(); }
+                return "data:image/jpeg;base64," + Base64.encodeToString(b, Base64.NO_WRAP);
+            } catch (IOException e) { return ""; }
+        }
+        @JavascriptInterface public void deleteImage(String id) { hub.store.image(id).delete(); }
+
         // ---- drive mode ----
         @JavascriptInterface public void media(String what) { hub.aids.media(what); }
         @JavascriptInterface public void volume(int dir) { hub.aids.volume(dir); }

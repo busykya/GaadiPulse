@@ -29,7 +29,7 @@ const FUELS = { petrol: 'Petrol', diesel: 'Diesel', cng: 'CNG + petrol', lpg: 'L
 const FILL = { petrol: ['Petrol', 'L'], diesel: ['Diesel', 'L'], cng: ['CNG', 'kg'], lpg: ['LPG', 'L'], ev: ['Charging', 'kWh'] };
 const fillTypes = v => ({ cng: ['cng', 'petrol'], lpg: ['lpg', 'petrol'], hybrid: ['petrol'], phev: ['petrol', 'ev'] })[v.fuel] || [v.fuel];
 const blank = () => ({
-  v: 1, vehicles: [], active: '', care: [], log: [], fuel: [], scans: [], customs: [], adapter: null,
+  v: 1, vehicles: [], active: '', care: [], log: [], fuel: [], docs: [], scans: [], customs: [], adapter: null,
   drive: { places: [], contacts: [], apps: [], sosName: '', sosPhone: '' },
   tiles: ['05', 'VBAT', 'ECON', 'FUEL', '04', '11'],
   set: { theme: 'dark', text: '', cur: '₹', econ: 'kml', auto: true, autoTrip: true, sound: true, speedMax: 0, coolantMax: 110, awake: true, voice: false, volume: false, driveStart: false }
@@ -110,6 +110,10 @@ function syncReminders() {
     else if (d.km > 0) { const p = perDay(v); if (p && d.km / p < 400) t.push([Date.now() + d.km / p * DAY, `Due at about ${fnum(c.km + c.every)} km`]); }
     for (const [ms, text] of t) { const x = new Date(ms); x.setHours(9, 0, 0, 0); if (x > Date.now()) list.push({ at: +x, title: `${c.name}: ${v.name}`, text }); }
   }
+  for (const d of db.docs) if (d.expiry) for (const [n, text] of [[30, 'Expires in 30 days'], [7, 'Expires in 7 days'], [0, 'Expires today']]) {
+    const x = new Date(at(d.expiry) - n * DAY), v = db.vehicles.find(y => y.id === d.vid); x.setHours(9, 0, 0, 0);
+    if (v && x > Date.now()) list.push({ at: +x, title: `${d.kind}: ${v.name}`, text });
+  }
   list.sort((a, b) => a.at - b.at);
   N.remind(JSON.stringify(list.slice(0, 40)));
 }
@@ -148,7 +152,7 @@ function drawTop() {
 }
 function draw() {
   drawTop();
-  const v = car(), lateCount = v ? mine(db.care).filter(c => due(v, c).state === 'over').length : 0;
+  const v = car(), lateCount = v ? mine(db.care).filter(c => due(v, c).state === 'over').length + mine(db.docs).filter(d => docState(d) === 'over').length : 0;
   $('#nav').innerHTML = TABS.map(([k, n]) => `<button data-a="tab" data-v="${k}" ${tab === k ? 'aria-current="page"' : ''}>${icon(k)}${n}${k === 'care' && lateCount ? `<span class="badge" aria-label="${lateCount} overdue">${lateCount}</span>` : ''}</button>`).join('');
   $('#main').innerHTML = v ? views[tab]() : welcome();
   if (tab === 'live' && v) paint();
@@ -558,11 +562,12 @@ const fits = (v, w) => !(/c/.test(w) && v.type !== 'car' || /b/.test(w) && v.typ
 const catalog = v => CATALOG.filter(c => fits(v, c[4]));
 views.care = () => {
   const v = car(), items = mine(db.care).map(c => [c, due(v, c)]).sort((a, b) => a[1].rank - b[1].rank);
-  let h = `<div class="seg" style="margin-top:.2rem">${[['due', 'Schedule'], ['log', 'History']].map(([k, n]) => `<button data-a="careTab" data-v="${k}" aria-pressed="${careTab === k}">${n}</button>`).join('')}</div>`;
+  let h = `<div class="seg" style="margin-top:.2rem">${[['due', 'Schedule'], ['log', 'Costs'], ['docs', 'Papers']].map(([k, n]) => `<button data-a="careTab" data-v="${k}" aria-pressed="${careTab === k}">${n}</button>`).join('')}</div>`;
+  if (careTab === 'docs') return h + papersView();
   if (careTab === 'log') {
-    const l = mine(db.log).slice().sort((a, b) => a.date < b.date ? 1 : -1), yr = l.filter(x => at(x.date) > Date.now() - 365 * DAY).reduce((s, x) => s + (x.cost || 0), 0);
-    h += `<div class="panel stats">${stat(money(yr), '', 'Last 12 months')}${stat(money(l.reduce((s, x) => s + (x.cost || 0), 0)), '', 'All time')}</div><div class="row gap"><button class="btn main" data-a="logNew">Log work done</button><button class="btn" data-a="report">Report / PDF</button></div>`;
-    return h + (l.length ? `<div class="list gap">${l.map(x => `<button class="item" data-a="logEdit" data-v="${x.id}"><span class="t"><b>${esc(x.name)}</b><small>${fdate(x.date)}${x.km ? `, ${fnum(x.km)} km` : ''}${x.shop ? ', ' + esc(x.shop) : ''}</small></span><span class="v">${x.cost ? money(x.cost) : ''}</span></button>`).join('')}</div>` : '<p class="empty gap">Finished work is listed here with its cost.</p>');
+    const l = mine(db.log).slice().sort((a, b) => a.date < b.date ? 1 : -1);
+    h += `<div class="row"><button class="btn main" data-a="logNew">Add service</button><button class="btn" data-a="expense">Add expense</button></div>${runningHtml(v)}${l.length ? '<div class="gap"><button class="btn" style="width:100%" data-a="report">Service report / PDF</button></div>' : ''}`;
+    return h + (l.length ? `<div class="list gap">${l.map(x => `<button class="item" data-a="logEdit" data-v="${x.id}"><span class="t"><b>${esc(x.name)}</b><small>${WORK.includes(catOf(x)) ? '' : esc(catOf(x)) + ', '}${fdate(x.date)}${x.km ? `, ${fnum(x.km)} km` : ''}${x.shop ? ', ' + esc(x.shop) : ''}</small></span><span class="v">${x.cost ? money(x.cost) : ''}</span></button>`).join('')}</div>` : '<p class="empty gap">Service, tolls, parking and fines are added up here with fuel, so you see what the vehicle really costs.</p>');
   }
   h += `<div class="row"><button class="btn main" data-a="careAdd">Add item</button><button class="btn" data-a="kits">Add a set</button></div>`;
   if (!items.length) return h + '<p class="empty gap">Add oil changes, insurance, PUC and anything else you want to be reminded about.</p>';
@@ -607,18 +612,19 @@ function kitSheet() {
     }
   }));
 }
-function logForm(entry, task) {
-  const v = car(), x = entry || { name: task ? task.name : '', date: today(), km: odo(v) };
+function logForm(entry, task, cat) {
+  const v = car(), x = entry || { name: task ? task.name : '', cat: cat || (task && /Insurance|PUC|tax|\(RC\)/.test(task.name) ? 'Insurance and tax' : 'Service'), date: today(), km: odo(v) };
   sheet(() => ({
-    title: entry ? 'Edit entry' : task ? `${task.name} done` : 'Log work done',
-    body: `${F('Work', 'name', x.name)}<div class="two">${F('Date', 'date', x.date, { type: 'date', max: today() })}${F('Odometer (km)', 'km', x.km, { type: 'number' })}</div>${F(`Cost (${db.set.cur})`, 'cost', x.cost || '', { type: 'number' })}${F('Garage or shop', 'shop', x.shop)}${F('Notes', 'note', x.note, { ph: 'Parts, brand, bill number' })}
+    title: entry ? 'Edit entry' : task ? `${task.name} done` : cat ? 'Add expense' : 'Add service',
+    body: `${F('Type', 'cat', catOf(x), { opts: CATS.map(c => [c, c]) })}${F('Details', 'name', x.name, { ph: cat ? 'Sea Link toll' : 'Engine oil change' })}<div class="two">${F('Date', 'date', x.date, { type: 'date', max: today() })}${F('Odometer (km)', 'km', x.km, { type: 'number' })}</div>${F(`Cost (${db.set.cur})`, 'cost', x.cost || '', { type: 'number' })}${F('Garage or shop', 'shop', x.shop)}${F('Notes', 'note', x.note, { ph: 'Parts, brand, bill number' })}
       ${entry ? '<button class="btn bad" style="width:100%" data-x="del">Delete entry</button>' : ''}`,
     foot: '<button class="btn main" style="width:100%" data-x="ok">Save</button>',
     after: el => el.onclick = e => {
       const b = e.target.closest('[data-x]'); if (!b) return;
       if (b.dataset.x === 'del') return ask('Delete this entry?', `${x.name}, ${fdate(x.date)}`, 'Delete entry', () => { db.log = db.log.filter(y => y !== entry); closeSheet(); commit(); }, true);
-      const o = read(el); if (!o.name) return toast('Say what was done');
-      const y = { name: o.name, date: o.date || today(), km: num(o.km) || 0, cost: num(o.cost) || 0, shop: o.shop, note: o.note };
+      const o = read(el); if (!o.name) o.name = o.cat;
+      if (cat && !num(o.cost)) return toast('Enter the cost');
+      const y = { name: o.name, cat: o.cat, date: o.date || today(), km: num(o.km) || 0, cost: num(o.cost) || 0, shop: o.shop, note: o.note };
       if (entry) Object.assign(entry, y);
       else { db.log.push(Object.assign({ id: uid(), vid: v.id }, y)); setOdo(v, y.km, y.date); }
       if (task) { task.km = y.km || odo(v); task.date = y.date; task.dueDate = ''; if (!task.every && !task.months) db.care = db.care.filter(c => c !== task); }
@@ -627,13 +633,69 @@ function logForm(entry, task) {
   }));
 }
 function report() {
-  const v = car(), l = mine(db.log).slice().sort((a, b) => a.date < b.date ? 1 : -1), f = fills(v), e = fillTypes(v).map(t => [t, avgEcon(v, t)]).filter(x => x[1]);
-  $('#print').innerHTML = `<h1>${esc(v.name)}: service report</h1><p>${esc([v.year, FUELS[v.fuel], v.cc && v.cc + ' cc', v.plate, v.vin && 'VIN ' + v.vin].filter(Boolean).join(' · '))}<br>${fnum(odo(v))} km on ${fdate(Date.now())}${e.map(x => `<br>Average ${FILL[x[0]][0].toLowerCase()} economy ${fnum(econVal(x[1]), 1)} ${econUnit(x[0])}`).join('')}</p>
+  const v = car(), l = mine(db.log).filter(x => WORK.includes(catOf(x))).sort((a, b) => a.date < b.date ? 1 : -1), f = fills(v), e = fillTypes(v).map(t => [t, avgEcon(v, t)]).filter(x => x[1]);
+  $('#print').innerHTML = `<h1>${esc(v.name)}: service report</h1><p>${esc([v.brand && [v.brand, v.model, v.trim, v.engine].filter(Boolean).join(' '), v.year, FUELS[v.fuel], v.cc && v.cc + ' cc', v.plate, v.vin && 'VIN ' + v.vin].filter(Boolean).join(' · '))}<br>${fnum(odo(v))} km on ${fdate(Date.now())}${e.map(x => `<br>Average ${FILL[x[0]][0].toLowerCase()} economy ${fnum(econVal(x[1]), 1)} ${econUnit(x[0])}`).join('')}</p>
     <h2>Work done</h2><table><tr><th>Date</th><th>km</th><th>Work</th><th>Cost</th></tr>${l.map(x => `<tr><td>${fdate(x.date)}</td><td>${fnum(x.km)}</td><td>${esc(x.name)}${x.shop || x.note ? `<br>${esc([x.shop, x.note].filter(Boolean).join('. '))}` : ''}</td><td>${x.cost ? money(x.cost) : ''}</td></tr>`).join('')}<tr><th colspan="3">Total</th><th>${money(l.reduce((s, x) => s + (x.cost || 0), 0))}</th></tr></table>
     <h2>Next due</h2><table>${mine(db.care).map(c => [c, due(v, c)]).sort((a, b) => a[1].rank - b[1].rank).map(([c, d]) => `<tr><td>${esc(c.name)}</td><td>${esc(d.text)}</td></tr>`).join('')}</table>${f.length ? `<p>Fuel spend on record: ${money(f.reduce((s, x) => s + (x.amount || 0), 0))} over ${f.length} fills.</p>` : ''}`;
   N.print(v.name + ' service report');
 }
 const wantNotif = () => { if (!N.hasPerm('notif')) N.askPerm('notif'); };
+
+// ---- papers --------------------------------------------------------------------------------
+const PAPERS = ['Registration (RC)', 'Insurance', 'PUC certificate', 'Driving licence', 'Road tax', 'Fitness certificate', 'Permit', 'CNG test certificate', 'Warranty', 'Other'];
+const docDays = d => d.expiry ? Math.round((at(d.expiry) - at(today())) / DAY) : null;
+const docState = d => { const n = docDays(d); return n == null ? 'ok' : n < 0 ? 'over' : n <= 30 ? 'soon' : 'ok'; };
+const docText = d => { const n = docDays(d); return n == null ? 'No expiry' : n < 0 ? `Expired ${fdate(d.expiry)}` : n === 0 ? 'Expires today' : `Valid till ${fdate(d.expiry)}` + (n <= 30 ? `, ${n} day${n === 1 ? '' : 's'} left` : ''); };
+function papersView() {
+  const l = mine(db.docs).slice().sort((a, b) => (a.expiry || '9') < (b.expiry || '9') ? -1 : 1);
+  return `<button class="btn main" style="width:100%" data-a="docNew">Add a paper</button>` + (l.length ? `<div class="list gap">${l.map(d => `<button class="item" data-a="docOpen" data-v="${d.id}"><span class="t"><b>${esc(d.kind)}</b><small class="${{ over: 'red', soon: 'amber', ok: '' }[docState(d)]}">${esc(docText(d))}${d.imgs.length ? `, ${d.imgs.length} photo${d.imgs.length > 1 ? 's' : ''}` : ''}</small></span>${icon('go')}</button>`).join('')}</div>` : '<p class="empty gap">Keep photos of your RC, insurance and PUC here, and get a reminder before they expire.</p>')
+    + '<p class="small gap">Photos stay on this phone and are not part of the backup file. At a police check, use DigiLocker or mParivahan, which are the accepted digital copies.</p>';
+}
+let imageWait = null;
+function docForm(d) {
+  const n = !d, x = d ? Object.assign({}, d, { imgs: d.imgs.slice() }) : { kind: PAPERS[0], number: '', expiry: '', imgs: [] }, added = [], gone = [];
+  let saved = false;
+  const s = sheet(() => ({
+    title: n ? 'Add a paper' : x.kind,
+    body: `${F('Paper', 'kind', x.kind, { opts: PAPERS.map(k => [k, k]) })}${F('Expires on', 'expiry', x.expiry, { type: 'date', hint: 'Leave empty if it does not expire.' })}${F('Note', 'number', x.number, { ph: 'Insurer, helpline' })}
+      <div class="shots">${x.imgs.map(i => `<div><button data-view="${i}" aria-label="View photo"><img src="${esc(N.image(i))}" alt="${esc(x.kind)}"></button><button class="btn" data-rm="${i}">Remove</button></div>`).join('')}</div><button class="btn" style="width:100%" data-x="photo">Add photo</button>${n ? '' : '<button class="btn bad gap" style="width:100%" data-x="del">Delete paper</button>'}`,
+    foot: '<button class="btn main" style="width:100%" data-x="ok">Save</button>',
+    after: el => el.onclick = e => {
+      const b = e.target.closest('[data-x]'), rm = e.target.closest('[data-rm]'), vw = e.target.closest('[data-view]');
+      if (vw) return sheet(() => ({ title: x.kind, body: `<img src="${esc(N.image(vw.dataset.view))}" alt="${esc(x.kind)}" style="width:100%;border-radius:.6rem">` }));
+      if (!b && !rm) return;
+      Object.assign(x, read(el));
+      if (rm) { x.imgs = x.imgs.filter(i => i !== rm.dataset.rm); gone.push(rm.dataset.rm); return s.redraw(); }
+      const k = b.dataset.x;
+      if (k === 'photo') { const id = uid(); imageWait = i => { if (i === id && s.el.isConnected) { added.push(id); x.imgs.push(id); s.redraw(); } }; N.pickImage(id); }
+      if (k === 'del') ask(`Delete ${x.kind}?`, 'Its photos are deleted too.', 'Delete paper', () => { saved = true; d.imgs.concat(added).forEach(i => N.deleteImage(i)); db.docs = db.docs.filter(y => y !== d); closeSheet(); commit(); }, true);
+      if (k === 'ok') {
+        saved = true; gone.forEach(i => N.deleteImage(i));
+        const y = { kind: x.kind, number: x.number, expiry: x.expiry, imgs: x.imgs };
+        if (n) db.docs.push(Object.assign({ id: uid(), vid: car().id }, y)); else Object.assign(d, y);
+        closeSheet(); commit(); wantNotif();
+      }
+    }
+  }), () => { if (!saved) added.forEach(i => N.deleteImage(i)); imageWait = null; });
+}
+
+// ---- running cost --------------------------------------------------------------------------
+const CATS = ['Service', 'Repair', 'Accessories', 'Cleaning', 'Toll / FASTag', 'Parking', 'Fine', 'Insurance and tax', 'Loan EMI', 'Other'];
+const WORK = ['Service', 'Repair', 'Accessories'];
+const catOf = x => x.cat || 'Service';
+/** Spending over the last 12 months by kind, and per km when enough distance is known. */
+function running(v) {
+  const from = Date.now() - 365 * DAY, rec = l => l.filter(x => x.vid === v.id && at(x.date) > from), by = {};
+  rec(db.fuel).forEach(f => by.Fuel = (by.Fuel || 0) + (f.amount || 0));
+  rec(db.log).forEach(x => { if (x.cost) by[catOf(x)] = (by[catOf(x)] || 0) + x.cost; });
+  const kms = rec(db.fuel).concat(rec(db.log)).map(x => x.km).filter(k => k > 0), km = kms.length ? odo(v) - Math.min(...kms) : 0;
+  const total = Object.values(by).reduce((a, b) => a + b, 0);
+  return { by: Object.entries(by).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), total, perKm: km >= 100 ? total / km : null };
+}
+function runningHtml(v) {
+  const r = running(v); if (!r.total) return '';
+  return `<div class="panel gap"><div class="stats">${stat(money(Math.round(r.total)), '', 'Last 12 months')}${r.perKm ? stat(db.set.cur + fnum(r.perKm, 2), '', 'Per km, all costs') : ''}</div>${r.by.map(([k, x]) => `<div class="cost"><span>${esc(k)}</span><b>${money(Math.round(x))}</b><i><u style="width:${Math.max(1, x / r.by[0][1] * 100)}%"></u></i></div>`).join('')}</div>`;
+}
 
 // ---- fuel ----------------------------------------------------------------------------------
 views.fuel = () => {
@@ -695,29 +757,71 @@ function fillForm(f) {
 // ---- garage --------------------------------------------------------------------------------
 function garage() {
   sheet(() => ({
-    title: 'Garage', body: `<div class="list">${db.vehicles.map(v => `<div class="item"><button class="t" data-a="pick" data-v="${v.id}"><b>${esc(v.name)}${v === car() ? ' <span class="green">In use</span>' : ''}</b><small>${esc([v.plate, FUELS[v.fuel], fnum(odo(v)) + ' km'].filter(Boolean).join(', '))}</small></button><button class="btn" style="min-height:2.75rem" data-a="vehicle" data-v="${v.id}">Edit</button></div>`).join('') || '<p class="empty">No vehicles yet</p>'}</div><div class="gap"><button class="btn main" style="width:100%" data-a="vehicle">Add vehicle</button></div>`
+    title: 'Garage', body: `<div class="list">${db.vehicles.map(v => `<div class="item"><button class="t" data-a="pick" data-v="${v.id}"><b>${esc(v.name)}${v === car() ? ' <span class="green">In use</span>' : ''}</b><small>${esc([v.brand, v.plate, FUELS[v.fuel], fnum(odo(v)) + ' km'].filter(Boolean).join(', '))}</small></button><button class="btn" style="min-height:2.75rem" data-a="vehicle" data-v="${v.id}">Edit</button></div>`).join('') || '<p class="empty">No vehicles yet</p>'}</div><div class="gap"><button class="btn main" style="width:100%" data-a="vehicle">Add vehicle</button></div>`
   }));
+}
+// ---- vehicle picker --------------------------------------------------------------------------
+const STATES = { now: 'On sale', soon: 'Expected soon', old: 'Older models' };
+/** Brand, model, engine and variant, each list following from the one before. */
+function pickHtml(p) {
+  const brands = VEHICLES[p.type], models = brands[p.brand], m = models && models[p.model];
+  const opt = (v, t, cur) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(t)}</option>`;
+  const sel = (label, name, body, off) => `<label class="f"><span>${label}</span><select name="${name}" ${off ? 'disabled' : ''}>${body}</select></label>`;
+  let h = sel('Brand', 'brand', opt('', 'Choose brand', p.brand) + Object.keys(brands).sort((a, b) => /^Other/.test(a) - /^Other/.test(b) || a.localeCompare(b)).map(b => opt(b, b, p.brand)).join(''));
+  h += sel('Model', 'model', opt('', models ? 'Choose model' : 'Choose brand first', p.model) + (models ? Object.entries(STATES).map(([s, t]) => {
+    const l = Object.keys(models).filter(k => models[k].state === s).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return l.length ? `<optgroup label="${t}">${l.map(k => opt(k, k, p.model)).join('')}</optgroup>` : '';
+  }).join('') : ''), !models);
+  if (m && m.engines.length > 1) h += sel('Engine', 'engine', opt('', 'Choose engine', p.engine) + m.engines.map(e => opt(e.name, e.name, p.engine)).join(''));
+  if (m && m.trims.length) h += sel('Variant', 'trim', opt('', 'Choose, or leave if not listed', p.trim) + m.trims.map(t => opt(t, t, p.trim)).join(''));
+  return `<div class="two">${h}</div>${m && m.state === 'soon' ? `<p class="note info small" style="margin-bottom:1rem">Announced or expected as of ${VEHICLES_AS_OF}. Check the fuel and engine size below.</p>` : ''}<p class="small" style="margin-bottom:1rem">Not listed? Just fill in the details below.</p>`;
 }
 function vehicleForm(id) {
   const v = db.vehicles.find(x => x.id === id), x = v || { type: 'car', fuel: 'petrol' };
+  const p = { type: x.type, brand: x.brand || '', model: x.model || '', engine: x.engine || '', trim: x.trim || '' };
   sheet(() => ({
     title: v ? 'Edit vehicle' : 'Add vehicle',
-    body: `${F('Name', 'name', x.name, { ph: 'Swift, Activa, Creta' })}<div class="two">${F('Type', 'type', x.type, { opts: [['car', 'Car'], ['bike', 'Bike or scooter']] })}${F('Fuel', 'fuel', x.fuel, { opts: Object.entries(FUELS) })}${F('Engine size (cc)', 'cc', x.cc, { type: 'number', ph: '1197' })}${F('Year', 'year', x.year, { type: 'number', ph: '2021' })}</div>
-      ${F('Odometer now (km)', 'odo', v ? odo(v) : '', { type: 'number', hint: 'Recorded trips are added to this automatically.' })}${F('Number plate', 'plate', x.plate, { ph: 'MH 47 AB 1234' })}${v ? F('Fuel estimate correction (%)', 'cal', Math.round((x.cal || 1) * 100), { type: 'number', hint: 'Use this if live mileage differs from your full-tank mileage. If the app shows 20 km/L but a full tank gives 18, enter 111.' }) + '<button class="btn bad" style="width:100%" data-x="del">Delete vehicle</button>' : ''}`,
+    body: `<div class="seg" id="vt">${[['car', 'Car'], ['bike', 'Bike or scooter']].map(([k, n]) => `<button data-t="${k}" aria-pressed="${p.type === k}">${n}</button>`).join('')}</div><div id="pick">${pickHtml(p)}</div>
+      ${F('Name', 'name', x.name, { ph: 'My Swift' })}<div class="two">${F('Fuel', 'fuel', x.fuel, { opts: Object.entries(FUELS) })}${F('Engine size (cc)', 'cc', x.cc || '', { type: 'number', ph: '1197' })}${F('Year', 'year', x.year, { type: 'number', ph: '2021' })}${F('Number plate', 'plate', x.plate, { ph: 'MH 47 AB 1234' })}</div>
+      ${F('Odometer now (km)', 'odo', v ? odo(v) : '', { type: 'number', hint: 'Recorded trips are added to this automatically.' })}${v ? F('Fuel estimate correction (%)', 'cal', Math.round((x.cal || 1) * 100), { type: 'number', hint: 'Use this if live mileage differs from your full-tank mileage. If the app shows 20 km/L but a full tank gives 18, enter 111.' }) + '<button class="btn bad" style="width:100%" data-x="del">Delete vehicle</button>' : ''}`,
     foot: `<button class="btn main" style="width:100%" data-x="ok">${v ? 'Save' : 'Add vehicle'}</button>`,
-    after: el => el.onclick = e => {
-      const b = e.target.closest('[data-x]'); if (!b) return;
-      if (b.dataset.x === 'del') return ask(`Delete ${v.name}?`, 'Its service, fuel and trip records are deleted too. This cannot be undone.', 'Delete vehicle', () => {
-        ['care', 'log', 'fuel', 'scans'].forEach(k => db[k] = db[k].filter(y => y.vid !== id)); trips.filter(t => t.vid === id).forEach(t => N.deleteTrip(t.id)); trips = JSON.parse(N.trips());
-        db.vehicles = db.vehicles.filter(y => y !== v); if (db.active === id) db.active = db.vehicles[0] ? db.vehicles[0].id : ''; closeAll(); commit();
-      }, true);
-      const o = read(el); if (!o.name) return toast('Give the vehicle a name');
-      const y = { name: o.name, type: o.type, fuel: o.fuel, cc: num(o.cc) || 0, year: num(o.year) || '', plate: o.plate.toUpperCase() };
-      const cal = num(o.cal); if (cal) y.cal = Math.max(50, Math.min(200, cal)) / 100;
-      const km = num(o.odo) || 0;
-      if (v) { if (km !== odo(v)) v.odo = { km, at: Date.now() }; Object.assign(v, y); }
-      else { const n = Object.assign({ id: uid(), odo: { km, at: Date.now() } }, y); db.vehicles.push(n); db.active = n.id; scan = null; }
-      closeAll(); commit();
+    after: el => {
+      let auto = '';
+      const g = n => $(`[name=${n}]`, el), named = () => p.model + (p.trim ? ' ' + p.trim : '');
+      if (v && x.name === named()) auto = x.name;
+      const repick = () => { $('#pick', el).innerHTML = pickHtml(p); };
+      const fill = () => {
+        const m = p.model && VEHICLES[p.type][p.brand][p.model]; if (!m) return;
+        if (m.engines.length === 1) p.engine = m.engines[0].name;
+        const e = m.engines.find(y => y.name === p.engine);
+        if (e) { g('fuel').value = e.fuel; g('cc').value = e.cc || ''; }
+        if (!g('name').value.trim() || g('name').value === auto) g('name').value = auto = named();
+      };
+      el.onchange = e => {
+        const n = e.target.name, val = e.target.value;
+        if (n === 'brand') { p.brand = val; p.model = p.engine = p.trim = ''; }
+        else if (n === 'model') { p.model = val; p.engine = p.trim = ''; g('cc').value = ''; }
+        else if (n === 'engine') p.engine = val; else if (n === 'trim') p.trim = val; else return;
+        fill(); repick();
+      };
+      el.onclick = e => {
+        const t = e.target.closest('[data-t]'), b = e.target.closest('[data-x]');
+        if (t && t.dataset.t !== p.type) { Object.assign(p, { type: t.dataset.t, brand: '', model: '', engine: '', trim: '' }); el.querySelectorAll('[data-t]').forEach(y => y.setAttribute('aria-pressed', y.dataset.t === p.type)); return repick(); }
+        if (!b) return;
+        if (b.dataset.x === 'del') return ask(`Delete ${v.name}?`, 'Its service, fuel, paper and trip records are deleted too. This cannot be undone.', 'Delete vehicle', () => {
+          db.docs.filter(y => y.vid === id).forEach(y => y.imgs.forEach(i => N.deleteImage(i)));
+          ['care', 'log', 'fuel', 'scans', 'docs'].forEach(k => db[k] = db[k].filter(y => y.vid !== id)); trips.filter(y => y.vid === id).forEach(y => N.deleteTrip(y.id)); trips = JSON.parse(N.trips());
+          db.vehicles = db.vehicles.filter(y => y !== v); if (db.active === id) db.active = db.vehicles[0] ? db.vehicles[0].id : ''; closeAll(); commit();
+        }, true);
+        const o = read(el), m = p.model && VEHICLES[p.type][p.brand][p.model];
+        if (!o.name) return toast('Choose a model or enter a name');
+        if (m && m.engines.length > 1 && !p.engine) return toast('Choose the engine');
+        const y = { name: o.name, type: p.type, brand: p.brand, model: p.model, engine: p.engine, trim: p.trim, fuel: o.fuel, cc: num(o.cc) || 0, year: num(o.year) || '', plate: o.plate.toUpperCase() };
+        const cal = num(o.cal), km = num(o.odo) || 0; if (cal) y.cal = Math.max(50, Math.min(200, cal)) / 100;
+        if (v) { if (km !== odo(v)) v.odo = { km, at: Date.now() }; Object.assign(v, y); }
+        else { const n = Object.assign({ id: uid(), odo: { km, at: Date.now() } }, y); db.vehicles.push(n); db.active = n.id; scan = null; }
+        closeAll(); commit();
+      };
     }
   }));
 }
@@ -769,8 +873,8 @@ function settings() {
       <div class="head"><h2>Driving</h2></div>${CHK('Connect when the app opens', 'auto', s.auto)}${CHK('Record trips automatically', 'autoTrip', s.autoTrip, 'While the adapter is connected and the engine runs')}${CHK('Sound for warnings', 'sound', s.sound)}${CHK('Speak warnings aloud', 'voice', s.voice)}${CHK('Louder music at speed', 'volume', s.volume, 'Raises the volume a little above 50, 80 and 110 km/h, and back down after')}
       <div class="two gap">${F('Coolant warning (°C)', 'coolantMax', s.coolantMax, { type: 'number' })}${F('Speed warning (km/h)', 'speedMax', s.speedMax || '', { type: 'number', ph: 'Off' })}</div>
       ${db.customs.length ? `<div class="head"><h2>Custom sensors</h2></div><div class="list">${db.customs.map(c => `<button class="item" data-a="customEdit" data-v="${c.id}"><span class="t"><b>${esc(c.name)}</b><small>${esc(c.cmd)}</small></span>${icon('go')}</button>`).join('')}</div>` : ''}
-      <div class="head"><h2>Your data</h2></div><div class="list"><button class="item" data-a="backup"><span class="t"><b>Save a backup</b><small>One file with everything except trip routes</small></span>${icon('go')}</button><button class="item" data-a="importBackup"><span class="t"><b>Restore a backup</b></span>${icon('go')}</button><button class="item" data-a="importCsv"><span class="t"><b>Import fill-ups from a CSV file</b><small>From Fuelio, Drivvo, Fuelly or a spreadsheet</small></span>${icon('go')}</button></div>
-      <p class="small gap2">GaadiPulse 1.1. No account, no ads, no tracking. Your data stays on this phone. Fuel use from the adapter is an estimate.</p>`,
+      <div class="head"><h2>Your data</h2></div><div class="list"><button class="item" data-a="backup"><span class="t"><b>Save a backup</b><small>One file with everything except trip routes and paper photos</small></span>${icon('go')}</button><button class="item" data-a="importBackup"><span class="t"><b>Restore a backup</b></span>${icon('go')}</button><button class="item" data-a="importCsv"><span class="t"><b>Import fill-ups from a CSV file</b><small>From Fuelio, Drivvo, Fuelly or a spreadsheet</small></span>${icon('go')}</button></div>
+      <p class="small gap2">GaadiPulse 1.2. No account, no ads, no tracking. Your data stays on this phone. Fuel use from the adapter is an estimate.</p>`,
     after: el => el.onchange = () => {
       const o = read(el); Object.assign(s, o, { coolantMax: num(o.coolantMax) || 110, speedMax: num(o.speedMax) || 0, cur: o.cur || '₹' });
       save(); theme(); syncNative(); awake();
@@ -849,6 +953,7 @@ const act = {
   scan: doScan, clear: doClear, info: infoSheet, saveVin: () => sheets[sheets.length - 1].vin(), lookup, terminal,
   tripOpen: tripSheet, park: () => { const t = myTrips().filter(t => !t.demo && t.endLat != null).sort((a, b) => b.start - a.start)[0]; N.openMap(String(t.endLat), String(t.endLon), 'My car'); },
   careTab: v => { careTab = v; draw(); }, careAdd: () => careForm(), kits: kitSheet, careEdit: v => careForm(db.care.find(c => c.id === v)), done: v => logForm(null, db.care.find(c => c.id === v)),
+  docNew: () => docForm(), docOpen: v => docForm(db.docs.find(d => d.id === v)), expense: () => logForm(null, null, 'Toll / FASTag'),
   logNew: () => logForm(), logEdit: v => logForm(db.log.find(c => c.id === v)), report, fillNew: () => fillForm(), fillEdit: v => fillForm(db.fuel.find(f => f.id === v)),
   exportFuel: () => N.exportFile(fname('fuel.csv'), 'text/csv', csv([['Date', 'Odometer km', 'Fuel', 'Quantity', 'Unit', 'Total', 'Full tank', 'Station']].concat(fills(car()).map(f => [f.date, f.km, FILL[f.type][0], f.qty, FILL[f.type][1], f.amount, f.full ? 'yes' : 'no', f.station])))),
   exportTrips: () => N.exportFile(fname('trips.csv'), 'text/csv', csv([['Start', 'End', 'Distance km', 'Moving min', 'Idle min', 'Top km/h', 'Fuel', 'Unit', 'Cost', 'Business']].concat(myTrips().filter(t => !t.demo).map(t => [iso(t.start) + ' ' + ftime(t.start), iso(t.end) + ' ' + ftime(t.end), t.km, Math.round(t.movingS / 60), Math.round(t.idleS / 60), t.max, t.fuel, t.unit, t.cost, t.business ? 'yes' : 'no'])))),
@@ -891,6 +996,7 @@ const on = {
     const w = permWait; if (!w || w[0] !== d.kind) return; permWait = null;
     if (d.granted) w[1](); else if (w[2]) w[2](); else toast(d.kind === 'loc' ? 'Location is needed to record a trip without the adapter' : 'Allow Bluetooth in Android settings to use the adapter');
   },
+  image(d) { if (imageWait) imageWait(d.id); else N.deleteImage(d.id); },
   alert(d) { alarm(d.text); }, toast(d) { toast(d.text); }, file(d) { onFile(d.text); }
 };
 window.App = {

@@ -11,11 +11,13 @@ import java.io.InputStream;
 
 /** Plain JSON files in the app's private storage, written atomically. */
 final class Store {
-    private final File dir;
+    private final File dir, images;
 
     Store(Context c) {
         dir = new File(c.getFilesDir(), "data");
         dir.mkdirs();
+        images = new File(c.getFilesDir(), "img");
+        images.mkdirs();
     }
 
     private File file(String key) {
@@ -39,6 +41,11 @@ final class Store {
     }
 
     synchronized void delete(String key) { file(key).delete(); }
+
+    File image(String id) {
+        if (!id.matches("[a-z0-9]{4,32}")) throw new IllegalArgumentException("Bad id");
+        return new File(images, id + ".jpg");
+    }
 
     static String read(InputStream in) throws IOException {
         try {
