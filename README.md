@@ -5,6 +5,7 @@
 Built with Indian drivers in mind: ₹, km/L, CNG + petrol cars, PUC, insurance and FASTag reminders. No account, no ads, and your data stays on your phone.
 
 <p>
+<img src="docs/home.png" width="19%" alt="Home screen with number plate and what needs attention">
 <img src="docs/live.png" width="19%" alt="Live speed and engine dial with gauges">
 <img src="docs/drive.png" width="19%" alt="Drive mode with speed, music and shortcuts">
 <img src="docs/scan.png" width="19%" alt="Trouble codes with explanations">
@@ -15,15 +16,24 @@ Built with Indian drivers in mind: ₹, km/L, CNG + petrol cars, PUC, insurance 
 
 *Screens show the built-in demo car and sample data.*
 
-> **Status: version 1.2, early release.** The adapter engine is tested against a demo car and an independent ELM327 emulator. It has not yet been proven on real phones, adapters and cars. Reports are welcome in [Issues](../../issues).
+> **Status: version 1.3, early release.** The adapter engine is tested against a demo car and an independent ELM327 emulator. It has not yet been proven on real phones, adapters and cars. Reports are welcome in [Issues](../../issues).
 
 ## What it offers
+
+### Home at a glance
+- Your number plate up front: white for petrol, diesel and CNG, green for electric.
+- Three lamps show whether the engine, service or papers need attention: green is fine, amber means look at it, red means act.
+- One tap to add fuel, service, an expense or a trip.
 
 ### Drive mode
 One uncluttered screen with large buttons for a phone mount, tablet or Android head unit, upright or sideways.
 - Big speed from the car, or from the phone's GPS when no adapter is connected, with direction and clock.
 - Tap to set a speed limit. The screen turns red and warns you above it, aloud if you like.
-- Music keys and volume for whichever player you use, and optional louder music at higher speed.
+- Music keys and volume for whichever player you use, and music that gets louder with speed: off, low, medium or high.
+- Current song and album art, if you allow it.
+- Live traffic around you, opened in Google Maps.
+- Spoken warnings that dip the music and can be made +3, +6 or +9 dB louder.
+- A lock that stops accidental taps. Hold to unlock. SOS always works.
 - One-tap navigation in your maps app, calls to favourite people, and shortcuts to up to 8 apps.
 - SOS: call 112, or prepare a message with your location for your emergency contact. You press call or send yourself.
 - Can open at start, or replace the home screen on a tablet that stays in the car.
@@ -73,7 +83,9 @@ One uncluttered screen with large buttons for a phone mount, tablet or Android h
 - CSV import with column matching, for logs from other apps.
 
 ### Made to be easy to read
-Dark and light themes, high contrast, and two larger text sizes. Works upright or sideways.
+Highway-signboard colours with strong contrast, dark and light themes, and two larger text sizes. Works upright or sideways. Main screens are available in Hindi and Marathi. Festive lights appear around Christmas, New Year and Diwali, and can be switched off.
+
+<img src="docs/light.png" width="24%" alt="Light theme"> <img src="docs/hindi.png" width="24%" alt="Hindi">
 
 ## Get started
 
@@ -96,7 +108,7 @@ For a Wi-Fi adapter, join its Wi-Fi network first, then use **Connect over Wi-Fi
 - Set the phone up before you drive, and do not operate it while driving.
 
 ## Privacy
-There is no account, tracking or server. The network permission is used only to reach a Wi-Fi adapter. Location is used for trips, GPS speed and the SOS message. The list of installed apps is read only to let you choose shortcuts, and never leaves the phone. Backups are files you save yourself, and Android's own backup may include app data if you have it switched on.
+There is no account, tracking or server. The network permission is used only to reach a Wi-Fi adapter. Location is used for trips, GPS speed and the SOS message. The list of installed apps is read only to let you choose shortcuts, and never leaves the phone. Showing the current song needs Android's notification access, which is off unless you turn it on; the app uses it only for the music player and does not read notifications. Navigation and traffic open in your maps app, which has its own privacy terms. Backups are files you save yourself, and Android's own backup may include app data if you have it switched on.
 
 ## What to expect in future
 These are plans, not promises, and the order may change with feedback.
@@ -112,7 +124,7 @@ These are plans, not promises, and the order may change with feedback.
 - Street map behind trip routes
 - Photos of bills in the service history
 - Home screen widgets
-- Hindi and other Indian languages
+- Complete Hindi and Marathi, then more Indian languages
 - Ready-made sensor sets for popular Indian cars
 
 **Exploring**

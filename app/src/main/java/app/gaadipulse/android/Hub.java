@@ -124,7 +124,7 @@ final class Hub implements TripRecorder.Sink, LocationListener {
     synchronized void configure(final JSONObject c) {
         config = c;
         applyConfig();
-        main.post(new Runnable() { @Override public void run() { aids.voice(c.optBoolean("voice")); } });
+        main.post(new Runnable() { @Override public void run() { aids.voice(c.optBoolean("voice"), c.optInt("boost")); } });
     }
 
     /** The screen wants GPS speed. Only while it is visible; trips ask for GPS on their own. */
@@ -132,7 +132,7 @@ final class Hub implements TripRecorder.Sink, LocationListener {
         uiGps = on;
         main.post(new Runnable() { @Override public void run() {
             gps(needGps());
-            if (!uiGps && session == null && !trip.active) aids.speed(0, false);     // nothing left to lower it later
+            if (!uiGps && session == null && !trip.active) aids.speed(0, 0);     // nothing left to lower it later
         } });
     }
 
@@ -223,7 +223,7 @@ final class Hub implements TripRecorder.Sink, LocationListener {
 
     private void alerts(Map<String, Double> v) {
         Double cool = v.get("05"), volt = v.get("VBAT"), rpm = v.get("0C"), speed = v.containsKey("0D") ? v.get("0D") : v.get("GPS");
-        if (speed != null) aids.speed(speed, config.optBoolean("volume") && !demo);
+        if (speed != null) aids.speed(speed, demo ? 0 : config.optInt("volume"));
         double cMax = config.optDouble("coolantMax", 110), sMax = config.optDouble("speedMax", 0), vMin = config.optDouble("voltMin", 12.4);
         if (cool != null && cool >= cMax) alert("coolant", "Engine is overheating: " + Math.round(cool) + " °C. Stop when it is safe.", 600000);
         if (volt != null && rpm != null && rpm > 1000 && volt < vMin) alert("volt", "Battery is not charging: " + volt + " V", 600000);
@@ -310,7 +310,10 @@ final class Hub implements TripRecorder.Sink, LocationListener {
 
     @Override public void onLocationChanged(Location l) {
         long now = System.currentTimeMillis();
+        if (l.hasAccuracy() && l.getAccuracy() > 60) return;             // too vague: a tunnel or a poor head-unit aerial
         double kmh = l.hasSpeed() ? l.getSpeed() * 3.6 : 0;
+        if (kmh > 300) return;
+        if (kmh < 2) kmh = 0;                                             // drift while standing still
         lastFix = l;
         trip.onGps(now, l.getLatitude(), l.getLongitude(), kmh, l.hasAccuracy() ? l.getAccuracy() : 20);
         if (!state.equals("ready")) {
@@ -347,7 +350,7 @@ final class Hub implements TripRecorder.Sink, LocationListener {
             if (now / 1000 % 5 == 0) refreshNotification();
             if (session == null && !trip.active) {
                 ticking = false;
-                aids.speed(0, false);
+                aids.speed(0, 0);
                 app.stopService(new Intent(app, CarService.class));
             } else main.postDelayed(this, 1000);
         }

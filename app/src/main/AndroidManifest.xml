@@ -47,6 +47,11 @@
         </activity-alias>
         <service android:name="app.gaadipulse.android.CarService" android:exported="false"
             android:foregroundServiceType="location|connectedDevice" />
+        <!-- Does nothing until the user allows it in Android settings to show the current song. -->
+        <service android:name="app.gaadipulse.android.MusicAccess" android:exported="true" android:label="GaadiPulse song display"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
         <receiver android:name="app.gaadipulse.android.Reminders" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

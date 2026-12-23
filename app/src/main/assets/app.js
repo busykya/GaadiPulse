@@ -17,9 +17,10 @@ const dur = s => { const h = Math.floor(s / 3600), m = Math.round(s % 3600 / 60)
 const addMonths = (d, m) => { const x = new Date(at(d)), day = x.getDate(); x.setDate(1); x.setMonth(x.getMonth() + m); x.setDate(Math.min(day, new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate())); return iso(x); };
 
 const ICON = {
-  live: 'M4 18a9 9 0 1 1 16 0M12 14l4-5', diag: 'M3 12h4l3-7 4 14 3-7h4', trips: 'M6 20a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM9 17h6a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6',
+  live: 'M4 18a9 9 0 1 1 16 0M12 14l4-5', engine: 'M7 9V6h8M11 6v3M4 11v6M4 14h3M7 9h7l3 3h3v6h-3l-2 2H9l-2-3z', paper: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5', coin: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 8h6M9 11h6M9 8c5 0 5 6 0 6l5 4', start: 'M6 4l14 8-14 8z', dial: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 12l4-4M12 12h.01', diag: 'M3 12h4l3-7 4 14 3-7h4', trips: 'M6 20a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM9 17h6a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6',
   care: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-8 8l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 8-8z', fuel: 'M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M7 8h4M14 11h2a2 2 0 0 1 2 2v3a1.5 1.5 0 0 0 3 0V9l-3-3',
   gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', prev: 'M18 5L8 12l10 7zM5 5v14', play: 'M4 5l9 7-9 7zM16 5v14M20 5v14', next: 'M6 5l10 7-10 7zM19 5v14', minus: 'M4 9v6h4l5 4V5L8 9zM16 12h5', plus: 'M4 9v6h4l5 4V5L8 9zM16 12h5M18.5 9.5v5',
+  traffic: 'M8 3h8v18H8zM12 7.500h.01M12 12h.01M12 16.500h.01M8 7H5M8 12H5M16 7h3M16 12h3',
   nav: 'M12 3l7 17-7-4-7 4z', call: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2', back: 'M15 5l-7 7 7 7', down: 'M6 9l6 6 6-6', go: 'M9 6l6 6-6 6', close: 'M6 6l12 12M18 6L6 18'
 };
 const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
@@ -32,7 +33,7 @@ const blank = () => ({
   v: 1, vehicles: [], active: '', care: [], log: [], fuel: [], docs: [], scans: [], customs: [], adapter: null,
   drive: { places: [], contacts: [], apps: [], sosName: '', sosPhone: '' },
   tiles: ['05', 'VBAT', 'ECON', 'FUEL', '04', '11'],
-  set: { theme: 'dark', text: '', cur: '₹', econ: 'kml', auto: true, autoTrip: true, sound: true, speedMax: 0, coolantMax: 110, awake: true, voice: false, volume: false, driveStart: false }
+  set: { theme: 'dark', text: '', cur: '₹', econ: 'kml', auto: true, autoTrip: true, sound: true, speedMax: 0, coolantMax: 110, awake: true, voice: false, boost: 0, volume: 0, lang: 'en', festive: true, driveStart: false }
 });
 let db = blank();
 let dbBroken = false;
@@ -42,6 +43,7 @@ let dbBroken = false;
   try { const o = JSON.parse(raw), b = blank(); db = Object.assign(b, o, { set: Object.assign(b.set, o.set) }); }
   catch (e) { dbBroken = true; N.save('db_damaged', raw); }
 })();
+if (typeof db.set.volume === 'boolean') db.set.volume = db.set.volume ? 1 : 0;      // was a switch before 1.3
 let trips = JSON.parse(N.trips());
 const save = () => { if (!N.save('db', JSON.stringify(db))) toast('Could not save. Is the phone storage full?'); };
 
@@ -93,6 +95,10 @@ function due(v, c) {
   if (c.every) r.km = c.km + c.every - odo(v);
   const p = r.km != null ? perDay(v) : null;
   const kd = r.km == null ? Infinity : r.km <= 0 ? r.km / 50 - .5 : p ? r.km / p : r.km / 30;
+  const u = [];
+  if (c.every) u.push(1 - r.km / c.every);
+  if (c.months && r.date) u.push(1 - r.days / Math.max(1, (at(r.date) - at(addMonths(r.date, -c.months))) / DAY));
+  r.used = u.length ? Math.max(...u) : null;
   r.rank = Math.min(r.days == null ? Infinity : r.days, kd);
   const over = r.days != null && r.days < 0 || r.km != null && r.km <= 0;
   r.state = over ? 'over' : r.days != null && r.days <= 15 || r.km != null && r.km <= 500 && (!c.every || r.km <= c.every * .25) ? 'soon' : 'ok';
@@ -121,7 +127,7 @@ function syncNative() {
   const v = car(), s = db.set;
   N.configure(JSON.stringify({
     vid: v ? v.id : '', fuel: v ? ({ hybrid: 'petrol', phev: 'petrol' })[v.fuel] || v.fuel : 'petrol', cc: v && v.cc || 1200, cal: v && v.cal || 1,
-    price: v ? lastPrice(v) : 0, coolantMax: s.coolantMax, speedMax: s.speedMax, sound: s.sound, autoTrip: s.autoTrip, voice: s.voice, volume: s.volume
+    price: v ? lastPrice(v) : 0, coolantMax: s.coolantMax, speedMax: s.speedMax, sound: s.sound, autoTrip: s.autoTrip, voice: s.voice, volume: +s.volume, boost: +s.boost
   }));
   N.customs(JSON.stringify(db.customs));
   watch();
@@ -135,14 +141,15 @@ function watch() {
 const commit = () => { save(); syncNative(); syncReminders(); draw(); };
 
 // ---- shell ---------------------------------------------------------------------------------
-let tab = 'live', status = { state: 'off', message: '', supported: [] }, live = {}, activeTrip = null;
-const TABS = [['live', 'Live'], ['diag', 'Scan'], ['trips', 'Trips'], ['care', 'Care'], ['fuel', 'Fuel']];
+let tab = 'live', status = { state: 'off', message: '', supported: [] }, live = {}, activeTrip = null, liveAt = 0;
+const TABS = [['live', 'Home'], ['diag', 'Scan'], ['trips', 'Trips'], ['care', 'Care'], ['fuel', 'Fuel']];
 const STATE = { off: 'Connect', connecting: 'Connecting', waiting: 'Ignition off', ready: 'Connected', retry: 'Retrying', error: 'Connect' };
 const views = {};
 function theme() {
   const s = db.set, dark = s.theme === 'dark' || s.theme === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches;
   document.documentElement.className = (dark ? 'dark ' : '') + s.text;
   N.theme(dark);
+  document.documentElement.lang = s.lang; words = WORDS[s.lang] || null;
 }
 function drawTop() {
   const v = car();
@@ -159,8 +166,9 @@ function draw() {
   gpsLive();
 }
 /** GPS speed fills in when there is no adapter, but only while a speed is on screen. */
-function gpsLive() { N.gpsLive(!!$('#drive') || !!$('#hud') || !!car() && tab === 'live' && status.state !== 'ready'); }
-const welcome = () => `<div class="gap2"><h1 style="font-size:2rem">Add your car or bike</h1>
+function gpsLive() { N.gpsLive(!!$('#drive') || !!$('#hud') || !!car() && tab === 'live' && !['off', 'error', 'ready'].includes(status.state)); }
+const plate = (text, ev) => { const t = String(text || '').trim() || 'MY GAADI'; return `<div class="plate${ev ? ' ev' : ''}" style="--n:${Math.max(8, t.length)}"><i>IND</i><b>${esc(t.slice(0, 22))}</b></div>`; };
+const welcome = () => `<div class="gap2">${plate('')}<h1 style="font-size:2rem;margin-top:2rem">Add your car or bike</h1>
   <p class="soft gap">Its engine size and fuel are used to work out mileage. Everything stays on this phone.</p>
   <div class="gap2"><button class="btn main" style="width:100%" data-a="vehicle">Add vehicle</button></div>
   <div class="gap"><button class="btn" style="width:100%" data-a="importBackup">Restore a backup</button></div></div>`;
@@ -220,22 +228,46 @@ function dial() {
     const a = (-135 + i * step - 90) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
     t += `<path class="tick" d="M${130 + 100 * c} ${130 + 100 * s}L${130 + 92 * c} ${130 + 92 * s}"/><text x="${130 + 80 * c}" y="${135 + 80 * s}" font-size="14" text-anchor="middle">${i}</text>`;
   }
-  return `<svg id="dial" viewBox="0 0 260 234" role="img" aria-label="Speed and engine speed"><path class="track" d="${arc(112, -135, 135)}"/><path class="hot" d="${arc(122, 135 - step * 1.2, 135)}"/>
+  return `<svg id="dial" viewBox="0 0 260 234" role="img" aria-label="Speed and engine speed"><circle class="face" cx="130" cy="130" r="104"/><path class="track" d="${arc(112, -135, 135)}"/><path class="hot" d="${arc(122, 135 - step * 1.2, 135)}"/>
     <path class="fill" id="rpmArc" pathLength="100" stroke-dasharray="0 200" d="${arc(112, -135, 135)}"/>${t}
     <text id="spd" x="130" y="150" font-size="72" text-anchor="middle">–</text><text x="130" y="172" font-size="16" text-anchor="middle" style="fill:var(--soft)">km/h</text>
     <text id="rpmT" x="130" y="218" font-size="19" text-anchor="middle">– rpm</text></svg>`;
 }
 const tileHtml = k => { const m = meta(k); return `<button class="tile" data-a="tile" data-v="${esc(k)}" data-k="${esc(k)}"><div class="l">${esc(m[0])}</div><div class="n num"><span>–</span><i>${esc(m[1])}</i></div><div class="bar"><b></b></div></button>`; };
+/** The three things worth knowing before a drive, each as a dashboard lamp. */
+function attention(v) {
+  const last = mine(db.scans).slice(-1)[0], codes = last ? [...new Set(last.codes.map(c => c.code))] : [];
+  const care = mine(db.care).map(c => [c, due(v, c)]).sort((a, b) => a[1].rank - b[1].rank)[0];
+  const doc = mine(db.docs).filter(d => d.expiry).sort((a, b) => a.expiry < b.expiry ? -1 : 1)[0];
+  const row = (state, ic, name, text, a, val) => `<button class="item" data-a="${a}" data-v="${val}"><span class="tell ${state}">${icon(ic)}</span><span class="t"><b>${name}</b><small>${esc(text)}</small></span>${icon('go')}</button>`;
+  return `<div class="list gap2">${row(!last ? '' : codes.length ? 'soon' : 'ok', 'engine', 'Engine', !last ? 'Not scanned yet' : codes.length ? `${codes.join(', ')}, found ${fdate(last.at)}` : `No trouble codes on ${fdate(last.at)}`, 'tab', 'diag')}
+    ${row(care ? care[1].state : '', 'care', 'Service', care ? `${care[0].name} ${care[1].state === 'over' ? 'is due: ' : ''}${care[1].text}` : 'Nothing scheduled yet', 'goCare', 'due')}
+    ${row(doc ? docState(doc) : '', 'paper', 'Papers', doc ? `${doc.kind}: ${docText(doc).replace(/^./, c => c.toLowerCase())}` : 'Add RC, insurance and PUC', 'goCare', 'docs')}</div>`;
+}
+/** Christmas to New Year, and the days around Diwali. */
+function festive(day) {
+  const d = day || today(), md = d.slice(5);
+  return db.set.festive && (md >= '12-20' || md <= '01-02' || [['2027-10-26', '2027-10-31'], ['2028-10-14', '2028-10-19'], ['2029-11-02', '2029-11-07']].some(r => d >= r[0] && d <= r[1]));
+}
+function home(v) {
+  const m = today().slice(0, 7), sum = (l, k) => l.reduce((a, x) => a + (x[k] || 0), 0), t0 = new Date(); t0.setDate(1); t0.setHours(0, 0, 0, 0);
+  const spent = sum(fills(v).filter(f => f.date.startsWith(m)), 'amount') + sum(mine(db.log).filter(x => x.date.startsWith(m)), 'cost');
+  const type = fillTypes(v)[0], av = avgEcon(v, type), full = [v.brand, v.model, v.trim].filter(Boolean).join(' ');
+  return `<div class="home">${festive() ? `<div class="lights" aria-hidden="true">${'<i></i>'.repeat(15)}</div>` : ''}<div style="margin-top:.5rem">${plate(v.plate || v.name, v.fuel === 'ev')}</div>${v.plate ? `<h1>${esc(full || v.name)}</h1>` : ''}<p class="sub" ${v.plate ? '' : 'style="margin-top:.8rem"'}>${fnum(odo(v))} km, ${esc(v.engine && v.fuel !== 'ev' ? v.engine : FUELS[v.fuel])}</p>
+    ${status.state === 'error' ? `<p class="note crit gap">${esc(status.message)}</p>` : ''}
+    <div class="row gap2"><button class="btn main" data-a="adapterGo">${db.adapter ? 'Connect to car' : 'Choose OBD adapter'}</button><button class="btn" data-a="drive">Drive mode</button></div>
+    ${activeTrip ? `<div class="row gap"><span class="small" id="tripLine" style="flex:1">${tripLine()}</span><button class="btn bad" style="flex:none" data-a="trip">End trip</button></div>` : ''}
+    <div class="quick">${[['fillNew', 'fuel', v.fuel === 'ev' ? 'Charge' : 'Fuel'], ['logNew', 'care', 'Service'], ['expense', 'coin', 'Expense'], ...(activeTrip ? [] : [['trip', 'start', 'Trip']])].map(x => `<button data-a="${x[0]}">${icon(x[1])}${x[2]}</button>`).join('')}</div>
+    ${attention(v)}
+    <div class="head"><h2>This month</h2></div><div class="panel stats">${stat(fnum(sum(realTrips(v).filter(t => t.start >= +t0), 'km')), 'km', 'Trips')}${stat(money(Math.round(spent)), '', 'Spent')}${stat(fnum(econVal(av), 1), econUnit(type), 'Average mileage')}</div>
+    ${db.adapter ? '' : '<div class="gap"><button class="btn" style="width:100%" data-a="demo">Try the demo car</button></div>'}</div>`;
+}
 views.live = () => {
-  const off = status.state === 'off' || status.state === 'error';
-  const banner = off ? `<div class="panel" style="margin-bottom:.9rem">${status.state === 'error' ? `<p class="note crit" style="margin-bottom:.9rem">${esc(status.message)}</p>` : '<p class="soft" style="margin-bottom:.9rem">Plug the ELM327 adapter into the OBD port, usually under the steering wheel, and switch the ignition on.</p>'}
-      <div class="row"><button class="btn main" data-a="adapterGo">${db.adapter ? 'Connect' : 'Choose adapter'}</button><button class="btn" data-a="demo">Try demo car</button></div></div>`
-    : status.state !== 'ready' ? `<p class="note" style="margin-bottom:.9rem">${esc(status.message)}</p>` : '';
-  return `${banner}<div class="cluster"><div>${dial()}
-    <div class="row gap"><button class="btn ${activeTrip ? 'bad' : ''}" data-a="trip" id="tripBtn">${activeTrip ? 'End trip' : 'Start trip'}</button><button class="btn" data-a="timer">Timer</button><button class="btn" data-a="hud">HUD</button></div>
-    <button class="btn main" style="width:100%;margin-top:.6rem" data-a="drive">Drive mode</button>
+  if (status.state === 'off' || status.state === 'error') return home(car());
+  return `${status.state !== 'ready' ? `<p class="note" style="margin-bottom:.9rem">${esc(status.message)}</p>` : ''}<div class="cluster"><div>${dial()}
+    <div class="row gap"><button class="btn main" data-a="drive">Drive mode</button><button class="btn ${activeTrip ? 'bad' : ''}" data-a="trip" id="tripBtn">${activeTrip ? 'End trip' : 'Start trip'}</button></div>
     <p class="small gap" id="tripLine" style="text-align:center;min-height:1.4em">${tripLine()}</p></div>
-    <div><div class="tiles">${db.tiles.map(tileHtml).join('')}</div><div class="gap"><button class="btn" style="width:100%" data-a="editTiles">Choose gauges</button></div></div></div>`;
+    <div><div class="tiles">${db.tiles.map(tileHtml).join('')}</div><div class="row gap"><button class="btn" data-a="editTiles">Choose gauges</button><button class="btn" data-a="timer">Timer</button><button class="btn" data-a="hud">HUD</button></div></div></div>`;
 };
 const tripLine = () => activeTrip ? `Recording: ${fnum(activeTrip.km, 1)} km, ${dur(activeTrip.movingS + activeTrip.idleS)}${activeTrip.fuel ? `, ${fnum(activeTrip.fuel, 2)} ${activeTrip.unit}` : ''}` : db.set.autoTrip ? 'Trips record by themselves when the engine runs' : '';
 const hist = {};
@@ -316,22 +348,34 @@ function hud() {
 }
 // ---- drive mode ------------------------------------------------------------------------------
 const LIMITS = [0, 30, 40, 50, 60, 80, 100, 120];
+let locked = false, song = '';
+/** Song and album art, if the user has allowed it. The picture is only fetched when the song changes. */
+function nowPlaying() {
+  const e = $('#dSong'); if (!e) return;
+  const p = JSON.parse(N.nowPlaying() || '{}'); e.hidden = !p.title;
+  if (!p.title || song === p.title + p.artist) return;
+  song = p.title + p.artist; const art = N.albumArt();
+  e.innerHTML = `${/^data:image\/jpeg;base64,[\w+/=]+$/.test(art) ? `<img src="${art}" alt="">` : ''}<div data-raw><b>${esc(p.title)}</b><span>${esc(p.artist)}</span></div>`;
+}
+setInterval(nowPlaying, 2000);
 const icons = {};
 const appIcon = p => icons[p] || (icons[p] = N.appIcon(p));
 function drive() {
   let d = $('#drive'); if (!d) { d = document.createElement('div'); d.id = 'drive'; document.body.append(d); }
   const v = db.drive, big = (a, val, ic, name) => `<button class="dbtn" data-a="${a}" data-v="${esc(val)}">${ic}<span>${esc(name)}</span></button>`;
-  const go = v.places.map((p, i) => big('goTo', i, icon('nav'), p.name)).concat(v.contacts.map((c, i) => big('callTo', i, icon('call'), c.name)),
+  const go = [big('traffic', '', icon('traffic'), 'Traffic')].concat(v.places.map((p, i) => big('goTo', i, icon('nav'), p.name)), v.contacts.map((c, i) => big('callTo', i, icon('call'), c.name)),
     v.apps.map(a => big('openApp', a.pkg, /^data:image\/png;base64,[\w+/=]+$/.test(appIcon(a.pkg)) ? `<img src="${appIcon(a.pkg)}" alt="">` : icon('go'), a.name)));
   const media = [['prev', 'Previous track'], ['play', 'Play or pause'], ['next', 'Next track']];
   d.innerHTML = `<div class="dleft"><div class="dtop"><b class="num" id="dClock"></b><span id="dHead"></span></div><div class="dspeed"><div class="num" id="dSpd">–</div><p>km/h</p></div>
       <button class="dlimit" data-a="limit" id="dLimit"></button><p id="dInfo"></p></div>
-    <div class="dright"><div class="dmusic">${media.map(x => `<button data-a="media" data-v="${x[0]}" aria-label="${x[1]}">${icon(x[0])}</button>`).join('')}<button data-a="vol" data-v="-1" aria-label="Volume down">${icon('minus')}</button><button data-a="vol" data-v="1" aria-label="Volume up">${icon('plus')}</button></div>
-      <div class="dgrid">${go.join('') || '<p class="soft">Add places, people and apps for one-tap access. Do this while parked.</p>'}</div>
-      <div class="dfoot"><button class="btn bad" data-a="sos">SOS</button><button class="btn" data-a="driveEdit">Edit</button><button class="btn" data-a="driveClose">Close</button></div></div>`;
+    <div class="dright"><div id="dSong" class="dsong" hidden></div><div class="dmusic">${media.map(x => `<button data-a="media" data-v="${x[0]}" aria-label="${x[1]}">${icon(x[0])}</button>`).join('')}<button data-a="vol" data-v="-1" aria-label="Volume down">${icon('minus')}</button><button data-a="vol" data-v="1" aria-label="Volume up">${icon('plus')}</button></div>
+      <div class="dgrid">${go.join('')}${go.length > 1 ? '' : '<p class="soft">Tap Edit to add places, people and apps for one-tap access. Do this while parked.</p>'}</div>
+      <div class="dfoot"><button class="btn bad" data-a="sos">SOS</button>${locked ? '<button class="btn" id="dUnlock">Hold to unlock</button>' : '<button class="btn" data-a="driveLock">Lock</button><button class="btn" data-a="driveEdit">Edit</button><button class="btn" data-a="driveClose">Close</button>'}</div></div>`;
+  const u = $('#dUnlock'); if (u) { let h; const stop = () => { clearTimeout(h); u.classList.remove('hold'); }; u.onpointerdown = () => { u.classList.add('hold'); h = setTimeout(() => { locked = false; drive(); }, 900); }; u.onpointerup = u.onpointerleave = u.onpointercancel = stop; u.oncontextmenu = e => e.preventDefault(); }
+  song = ''; nowPlaying();
   N.immersive(true); awake(); gpsLive(); paint();
 }
-function closeDrive() { const d = $('#drive'); if (!d) return; d.remove(); N.immersive(false); awake(); gpsLive(); }
+function closeDrive() { const d = $('#drive'); if (!d) return; locked = false; d.remove(); N.immersive(false); awake(); gpsLive(); }
 function paintDrive(sp, rpm) {
   const lim = db.set.speedMax, over = lim > 0 && sp > lim, cool = live['05'], bits = [];
   $('#dSpd').textContent = sp == null ? '–' : Math.round(sp);
@@ -347,7 +391,7 @@ function paintDrive(sp, rpm) {
   if (sp == null) bits.push(N.hasPerm('loc') ? 'Waiting for GPS' : 'Allow location to see speed');
   $('#dInfo').innerHTML = bits.join(' &nbsp; ');
 }
-setInterval(() => { if ($('#drive')) paint(); }, 5000);
+setInterval(() => { if (liveAt && Date.now() - liveAt > 6000 && status.state !== 'ready') { live = {}; liveAt = 0; } if ($('#drive')) paint(); }, 2000);
 function driveEdit() {
   const v = db.drive; let all = null;
   const rows = (k, sub) => v[k].length ? `<div class="list">${v[k].map((p, i) => `<div class="item"><span class="t"><b>${esc(p.name)}</b><small>${esc(p[sub])}</small></span><button class="icb" data-del="${k}" data-i="${i}" aria-label="Remove ${esc(p.name)}">${icon('close')}</button></div>`).join('')}</div>` : '';
@@ -357,6 +401,7 @@ function driveEdit() {
       <div class="head"><h2>People</h2></div>${rows('contacts', 'phone')}<div class="two gap">${F('Name', 'cn', '')}${F('Phone', 'cp', '', { type: 'tel' })}</div><button class="btn" style="width:100%" data-x="contact">Add person</button>
       <div class="head"><h2>SOS contact</h2></div><div class="two">${F('Name', 'sosName', v.sosName)}${F('Phone', 'sosPhone', v.sosPhone, { type: 'tel' })}</div><p class="small">SOS prepares a message with your location. You press send yourself, so it is no replacement for calling 112.</p>
       <div class="head"><h2>Apps</h2></div>${all ? `<div class="list">${all.map(a => `<div class="item" style="padding-block:.1rem">${CHK(esc(a.name), 'app:' + esc(a.pkg), v.apps.some(x => x.pkg === a.pkg))}</div>`).join('')}</div>` : `<p class="small" style="margin-bottom:.6rem">${v.apps.length ? esc(v.apps.map(a => a.name).join(', ')) : 'Maps, music, or anything you use in the car.'}</p><button class="btn" style="width:100%" data-x="apps">Choose apps</button>`}
+      <div class="head"><h2>Music</h2></div>${N.canSeeMusic() ? '<p class="small green">Song and album art are on.</p>' : '<p class="small" style="margin-bottom:.6rem">To show the song and album art, Android asks you to give GaadiPulse notification access. The app uses it only for the music player and does not read your notifications. If the switch is greyed out, open App info for GaadiPulse, tap the menu, and choose Allow restricted settings.</p><button class="btn" style="width:100%" data-x="music">Show song and album art</button>'}
       <div class="head"><h2>Head unit or car tablet</h2></div>${CHK('Open Drive mode at start', 'driveStart', db.set.driveStart)}${CHK('Use as home screen', 'home', N.isHome(), 'For a tablet that stays in the car. Android then asks you to confirm.')}`,
     after: el => {
       const keep = () => { const o = read(el); v.sosName = o.sosName; v.sosPhone = o.sosPhone; save(); };
@@ -378,6 +423,7 @@ function driveEdit() {
         const k = x.dataset.x;
         if (k === 'place') { if (!o.pn || !o.pa) return toast('Enter a name and an address'); v.places.push({ name: o.pn, address: o.pa }); }
         if (k === 'contact') { if (!o.cn || !/^\+?[\d ()-]{3,20}$/.test(o.cp)) return toast('Enter a name and a phone number'); v.contacts.push({ name: o.cn, phone: o.cp }); }
+        if (k === 'music') return N.askMusic();
         if (k === 'apps') all = JSON.parse(N.apps() || '[]').sort((a, b) => a.name.localeCompare(b.name));
         keep(); s.redraw();
       };
@@ -573,7 +619,7 @@ views.care = () => {
   if (!items.length) return h + '<p class="empty gap">Add oil changes, insurance, PUC and anything else you want to be reminded about.</p>';
   for (const [st, name] of [['over', 'Overdue'], ['soon', 'Coming up'], ['ok', 'Later']]) {
     const l = items.filter(x => x[1].state === st); if (!l.length) continue;
-    h += `<div class="head"><h2 class="${{ over: 'red', soon: 'amber', ok: '' }[st]}">${name}</h2></div><div class="list">${l.map(([c, d]) => `<div class="item"><button class="t" data-a="careEdit" data-v="${c.id}"><b>${esc(c.name)}</b><small>${esc(d.text)}</small></button><button class="btn" style="min-height:2.75rem" data-a="done" data-v="${c.id}">Done</button></div>`).join('')}</div>`;
+    h += `<div class="head"><h2 class="${{ over: 'red', soon: 'amber', ok: '' }[st]}">${name}</h2></div><div class="list">${l.map(([c, d]) => `<div class="item"><button class="t" data-a="careEdit" data-v="${c.id}"><b>${esc(c.name)}</b><small>${esc(d.text)}</small>${d.used == null ? '' : `<span class="used ${d.state}"><u style="width:${Math.round(Math.min(1, Math.max(.02, d.used)) * 100)}%"></u></span>`}</button><button class="btn" style="min-height:2.75rem" data-a="done" data-v="${c.id}">Done</button></div>`).join('')}</div>`;
   }
   return h;
 };
@@ -781,7 +827,7 @@ function vehicleForm(id) {
   const p = { type: x.type, brand: x.brand || '', model: x.model || '', engine: x.engine || '', trim: x.trim || '' };
   sheet(() => ({
     title: v ? 'Edit vehicle' : 'Add vehicle',
-    body: `<div class="seg" id="vt">${[['car', 'Car'], ['bike', 'Bike or scooter']].map(([k, n]) => `<button data-t="${k}" aria-pressed="${p.type === k}">${n}</button>`).join('')}</div><div id="pick">${pickHtml(p)}</div>
+    body: `<div id="pv" style="margin:.4rem auto 1.2rem">${plate(x.plate || x.name, x.fuel === 'ev')}</div><div class="seg" id="vt">${[['car', 'Car'], ['bike', 'Bike or scooter']].map(([k, n]) => `<button data-t="${k}" aria-pressed="${p.type === k}">${n}</button>`).join('')}</div><div id="pick">${pickHtml(p)}</div>
       ${F('Name', 'name', x.name, { ph: 'My Swift' })}<div class="two">${F('Fuel', 'fuel', x.fuel, { opts: Object.entries(FUELS) })}${F('Engine size (cc)', 'cc', x.cc || '', { type: 'number', ph: '1197' })}${F('Year', 'year', x.year, { type: 'number', ph: '2021' })}${F('Number plate', 'plate', x.plate, { ph: 'MH 47 AB 1234' })}</div>
       ${F('Odometer now (km)', 'odo', v ? odo(v) : '', { type: 'number', hint: 'Recorded trips are added to this automatically.' })}${v ? F('Fuel estimate correction (%)', 'cal', Math.round((x.cal || 1) * 100), { type: 'number', hint: 'Use this if live mileage differs from your full-tank mileage. If the app shows 20 km/L but a full tank gives 18, enter 111.' }) + '<button class="btn bad" style="width:100%" data-x="del">Delete vehicle</button>' : ''}`,
     foot: `<button class="btn main" style="width:100%" data-x="ok">${v ? 'Save' : 'Add vehicle'}</button>`,
@@ -789,6 +835,8 @@ function vehicleForm(id) {
       let auto = '';
       const g = n => $(`[name=${n}]`, el), named = () => p.model + (p.trim ? ' ' + p.trim : '');
       if (v && x.name === named()) auto = x.name;
+      const preview = () => { $('#pv', el).innerHTML = plate(g('plate').value.toUpperCase() || g('name').value, g('fuel').value === 'ev'); };
+      el.oninput = preview;
       const repick = () => { $('#pick', el).innerHTML = pickHtml(p); };
       const fill = () => {
         const m = p.model && VEHICLES[p.type][p.brand][p.model]; if (!m) return;
@@ -801,8 +849,8 @@ function vehicleForm(id) {
         const n = e.target.name, val = e.target.value;
         if (n === 'brand') { p.brand = val; p.model = p.engine = p.trim = ''; }
         else if (n === 'model') { p.model = val; p.engine = p.trim = ''; g('cc').value = ''; }
-        else if (n === 'engine') p.engine = val; else if (n === 'trim') p.trim = val; else return;
-        fill(); repick();
+        else if (n === 'engine') p.engine = val; else if (n === 'trim') p.trim = val; else return preview();
+        fill(); repick(); preview();
       };
       el.onclick = e => {
         const t = e.target.closest('[data-t]'), b = e.target.closest('[data-x]');
@@ -869,15 +917,16 @@ function settings() {
   const s = db.set;
   sheet(() => ({
     title: 'Settings',
-    body: `<div class="head" style="margin-top:0"><h2>Display</h2></div><div class="two">${F('Theme', 'theme', s.theme, { opts: [['dark', 'Dark'], ['light', 'Light'], ['auto', 'Same as phone']] })}${F('Text size', 'text', s.text, { opts: [['', 'Normal'], ['big', 'Large'], ['huge', 'Extra large']] })}${F('Economy', 'econ', s.econ, { opts: [['kml', 'km per litre'], ['l100', 'Litres per 100 km']] })}${F('Currency sign', 'cur', s.cur)}</div>${CHK('Keep the screen on while connected', 'awake', s.awake)}
-      <div class="head"><h2>Driving</h2></div>${CHK('Connect when the app opens', 'auto', s.auto)}${CHK('Record trips automatically', 'autoTrip', s.autoTrip, 'While the adapter is connected and the engine runs')}${CHK('Sound for warnings', 'sound', s.sound)}${CHK('Speak warnings aloud', 'voice', s.voice)}${CHK('Louder music at speed', 'volume', s.volume, 'Raises the volume a little above 50, 80 and 110 km/h, and back down after')}
+    body: `<div class="head" style="margin-top:0"><h2>Display</h2></div><div class="two">${F('Theme', 'theme', s.theme, { opts: [['dark', 'Dark'], ['light', 'Light'], ['auto', 'Same as phone']] })}${F('Text size', 'text', s.text, { opts: [['', 'Normal'], ['big', 'Large'], ['huge', 'Extra large']] })}${F('Economy', 'econ', s.econ, { opts: [['kml', 'km per litre'], ['l100', 'Litres per 100 km']] })}${F('Currency sign', 'cur', s.cur)}</div>${F('Language', 'lang', s.lang, { opts: [['en', 'English'], ['hi', 'हिन्दी (main screens)'], ['mr', 'मराठी (main screens)']] })}${CHK('Keep the screen on while connected', 'awake', s.awake)}${CHK('Festive lights', 'festive', s.festive, 'Around Christmas, New Year and Diwali')}
+      <div class="head"><h2>Driving</h2></div>${CHK('Connect when the app opens', 'auto', s.auto)}${CHK('Record trips automatically', 'autoTrip', s.autoTrip, 'While the adapter is connected and the engine runs')}${CHK('Sound for warnings', 'sound', s.sound)}${CHK('Speak warnings aloud', 'voice', s.voice)}<div class="two gap">${F('Louder music at speed', 'volume', s.volume, { opts: [[0, 'Off'], [1, 'Low'], [2, 'Medium'], [3, 'High']], hint: 'Rises above 50, 80 and 110 km/h, and comes back down after.' })}${F('Louder spoken warnings', 'boost', s.boost, { opts: [[0, 'Normal'], [3, '+3 dB'], [6, '+6 dB'], [9, '+9 dB']], hint: 'Only for warnings spoken by this app.' })}</div>
       <div class="two gap">${F('Coolant warning (°C)', 'coolantMax', s.coolantMax, { type: 'number' })}${F('Speed warning (km/h)', 'speedMax', s.speedMax || '', { type: 'number', ph: 'Off' })}</div>
       ${db.customs.length ? `<div class="head"><h2>Custom sensors</h2></div><div class="list">${db.customs.map(c => `<button class="item" data-a="customEdit" data-v="${c.id}"><span class="t"><b>${esc(c.name)}</b><small>${esc(c.cmd)}</small></span>${icon('go')}</button>`).join('')}</div>` : ''}
       <div class="head"><h2>Your data</h2></div><div class="list"><button class="item" data-a="backup"><span class="t"><b>Save a backup</b><small>One file with everything except trip routes and paper photos</small></span>${icon('go')}</button><button class="item" data-a="importBackup"><span class="t"><b>Restore a backup</b></span>${icon('go')}</button><button class="item" data-a="importCsv"><span class="t"><b>Import fill-ups from a CSV file</b><small>From Fuelio, Drivvo, Fuelly or a spreadsheet</small></span>${icon('go')}</button></div>
-      <p class="small gap2">GaadiPulse 1.2. No account, no ads, no tracking. Your data stays on this phone. Fuel use from the adapter is an estimate.</p>`,
+      <p class="small gap2">GaadiPulse 1.3. No account, no ads, no tracking. Your data stays on this phone. Fuel use from the adapter is an estimate.</p>`,
     after: el => el.onchange = () => {
-      const o = read(el); Object.assign(s, o, { coolantMax: num(o.coolantMax) || 110, speedMax: num(o.speedMax) || 0, cur: o.cur || '₹' });
+      const o = read(el); const lang = s.lang; Object.assign(s, o, { volume: +o.volume, boost: +o.boost, coolantMax: num(o.coolantMax) || 110, speedMax: num(o.speedMax) || 0, cur: o.cur || '₹' });
       save(); theme(); syncNative(); awake();
+      if (s.lang !== lang) { closeAll(); draw(); settings(); }
     }
   }), draw);
 }
@@ -938,12 +987,13 @@ function onFile(text) {
 
 // ---- actions -------------------------------------------------------------------------------
 const act = {
+  goCare: v => { careTab = v; act.tab('care'); },
   tab: v => { tab = v; draw(); $('#main').scrollTop = 0; }, back: () => closeSheet(), garage: () => car() ? garage() : vehicleForm(), settings, adapter: adapterSheet,
   adapterGo: () => db.adapter ? withBt(() => connect(db.adapter), db.adapter.type === 'wifi') : adapterSheet(), demo: () => connect({ type: 'demo', name: 'Demo car' }),
   vehicle: vehicleForm, pick: v => { db.active = v; scan = null; closeAll(); commit(); },
-  drive: () => { if (N.hasPerm('loc')) return drive(); permWait = ['loc', drive, drive]; N.askPerm('loc'); }, driveClose: closeDrive, driveEdit, sos,
+  drive: () => { if (N.hasPerm('loc')) return drive(); permWait = ['loc', drive, drive]; N.askPerm('loc'); }, driveClose: closeDrive, driveEdit, sos, driveLock: () => { locked = true; drive(); }, traffic: () => N.traffic(),
   media: v => N.media(v), vol: v => N.volume(+v), goTo: i => N.navigate(db.drive.places[i].address), callTo: i => N.dial(db.drive.contacts[i].phone), openApp: p => N.launchApp(p),
-  limit: () => { db.set.speedMax = LIMITS.find(x => x > db.set.speedMax) || 0; save(); syncNative(); paint(); },
+  limit: () => { if (locked) return toast('Hold the unlock button first'); db.set.speedMax = LIMITS.find(x => x > db.set.speedMax) || 0; save(); syncNative(); paint(); },
   tile: tileSheet, editTiles, customPid: () => customPid(), customEdit: v => customPid(db.customs.find(c => c.id === v)), hud, timer,
   trip: () => {
     if (activeTrip) return ask('End this trip?', `${fnum(activeTrip.km, 1)} km so far. Trips under 0.1 km are not kept.`, 'End trip', () => { N.tripStop(); activeTrip = null; draw(); });
@@ -974,12 +1024,13 @@ const on = {
       if (d.state === 'off' && db.set.auto && a && car() && (a.type === 'wifi' || N.hasPerm('bt'))) N.connect(JSON.stringify(a));
     }
     if (d.state !== 'ready') live = {};
+    if (was !== d.state && tab === 'live') $('#main').scrollTop = 0;
     if (was !== d.state) { awake(); if (d.state === 'ready') scan = null; }
     if (tab === 'live' || tab === 'diag') draw(); else drawTop();
     if (adapterS) adapterS.redraw();
   },
   live(d) {
-    live = d.v;
+    live = d.v; liveAt = Date.now();
     for (const k in d.v) { const h = hist[k] || (hist[k] = []); if (!h.length || d.t - h[h.length - 1][0] >= 450) { h.push([d.t, d.v[k]]); if (h.length > 270) h.shift(); } }
     timerSample(d.t, d.v['0D']);
     if (tab === 'live' || $('#hud') || $('#drive')) paint();
@@ -1005,7 +1056,7 @@ window.App = {
     if (askBox) { askBox.remove(); askBox = null; return true; }
     if ($('#hud')) { closeHud(); return true; }
     if (sheets.length) { closeSheet(); return true; }
-    if ($('#drive')) { closeDrive(); return true; }
+    if ($('#drive')) { if (locked) toast('Hold the unlock button first'); else closeDrive(); return true; }
     if (tab !== 'live') { act.tab('live'); return true; }
     return false;
   }

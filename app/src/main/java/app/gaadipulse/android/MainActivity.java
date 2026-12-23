@@ -60,7 +60,7 @@ public class MainActivity extends Activity implements Hub.Ui {
         super.onCreate(b);
         hub = Hub.get(this);
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#101312"));
+        web.setBackgroundColor(Color.parseColor("#0C1C36"));
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(false);
@@ -296,9 +296,9 @@ public class MainActivity extends Activity implements Hub.Ui {
         @JavascriptInterface public void theme(final boolean dark) {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
-                    int c = Color.parseColor(dark ? "#101312" : "#EEF0EC");
+                    int c = Color.parseColor(dark ? "#0C1C36" : "#E8EEF6");
                     getWindow().setStatusBarColor(c);
-                    getWindow().setNavigationBarColor(dark ? c : Color.BLACK);
+                    getWindow().setNavigationBarColor(dark ? Color.parseColor("#152B4F") : Color.BLACK);
                     MainActivity.this.dark = dark;
                     bars();
                 }
@@ -369,6 +369,23 @@ public class MainActivity extends Activity implements Hub.Ui {
         // ---- drive mode ----
         @JavascriptInterface public void media(String what) { hub.aids.media(what); }
         @JavascriptInterface public void volume(int dir) { hub.aids.volume(dir); }
+        @JavascriptInterface public String nowPlaying() { return MusicAccess.song(MainActivity.this); }
+        @JavascriptInterface public String albumArt() {
+            byte[] b = MusicAccess.art(MainActivity.this);
+            return b == null ? "" : "data:image/jpeg;base64," + Base64.encodeToString(b, Base64.NO_WRAP);
+        }
+        @JavascriptInterface public boolean canSeeMusic() { return MusicAccess.allowed(MainActivity.this); }
+        @JavascriptInterface public void askMusic() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { launchSafe(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); }
+            });
+        }
+        /** Google Maps with its live traffic layer, centred here when the position is known. */
+        @JavascriptInterface public void traffic() {
+            JSONObject f = hub.fix();
+            String at = f.has("lat") ? "&center=" + f.optDouble("lat") + "%2C" + f.optDouble("lon") + "&zoom=14" : "";
+            open(Intent.ACTION_VIEW, "https://www.google.com/maps/@?api=1&map_action=map&layer=traffic" + at, "geo:0,0");
+        }
         @JavascriptInterface public String fix() { return hub.fix().toString(); }
         @JavascriptInterface public void gpsLive(boolean on) { wantGps = on; hub.uiGps(on && granted("loc")); }
         @JavascriptInterface public void immersive(final boolean on) {

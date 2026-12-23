@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3 (December 2026)
+- New design: number plate home screen, attention lamps, signboard colours, clearer lists.
+- Drive mode: song and album art, traffic button, larger speed sideways, and a lock against accidental taps.
+- Music gets louder with speed at three levels. Spoken warnings can be boosted, and music returns smoothly afterwards.
+- Hindi and Marathi for the main screens.
+- Festive lights around Christmas, New Year and Diwali.
+- GPS: weak fixes are ignored and an old speed is never left on screen.
+
 ## 1.2 (December 2026)
 - Choose your vehicle by brand, model, engine and variant: about 950 models sold in India, including expected and older ones.
 - Expenses such as tolls, parking and fines, with a 12-month cost breakdown and cost per km.
