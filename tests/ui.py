@@ -4,7 +4,7 @@ from playwright.sync_api import sync_playwright
 out = pathlib.Path(sys.argv[1]); out.mkdir(exist_ok=True)
 root = pathlib.Path(__file__).resolve().parent.parent / 'app/src/main/assets/index.html'
 MOCK = '''(()=>{const c=(m,a)=>{const x=new XMLHttpRequest();x.open('POST','http://127.0.0.1:8099/call',false);x.send(JSON.stringify([m,a]));return x.responseText};
-const PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';const T={nowPlaying:()=>'{"title":"Home","artist":"Test Band"}',albumArt:()=>'',canSeeMusic:()=>false,pickImage:i=>setTimeout(()=>App.on('image',{id:i}),50),image:()=>PNG,hasPerm:()=>true,isHome:()=>false,appIcon:()=>'',fix:()=>'{"lat":19.2047,"lon":72.8397}',apps:()=>'[{"pkg":"com.maps","name":"Maps"},{"pkg":"com.music","name":"Music"}]',save:(...a)=>c('save',a)==='true'};
+const PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';const T={nowPlaying:()=>'{"title":"Home","artist":"Test Band"}',albumArt:()=>'',canSeeMusic:()=>false,canOverlay:()=>false,pickImage:i=>setTimeout(()=>App.on('image',{id:i}),50),image:()=>PNG,hasPerm:()=>true,isHome:()=>false,appIcon:()=>'',fix:()=>'{"lat":19.2047,"lon":72.8397}',apps:()=>'[{"pkg":"com.maps","name":"Maps"},{"pkg":"com.music","name":"Music"}]',save:(...a)=>c('save',a)==='true'};
 window.Native=new Proxy({},{get:(_,m)=>T[m]||((...a)=>c(m,a))});
 (async()=>{for(;;){try{const r=await(await fetch('http://127.0.0.1:8099/events')).json();for(const e of r)window.App&&App.on(e[0],e[1])}catch(e){await new Promise(r=>setTimeout(r,300))}}})()})()'''
 bad = 0
@@ -71,6 +71,8 @@ with sync_playwright() as p:
     A('tab', 'trips'); A('trip'); g.click('.ask [data-y]'); g.wait_for_timeout(900); shot('18-trips'); check('trip saved', g.locator('[data-a=tripOpen]').count() == 1, '')
     check('ended trip does not restart', g.locator('text=End trip').count() == 0, '')
     A('tripOpen'); g.wait_for_timeout(200); shot('19-trip'); g.evaluate('App.back()')
+    # ai hand-off: codes go, identity does not
+    g.evaluate("scan={at:Date.now(),codes:[{code:'P0171',kind:'stored',ecu:'7E8'}],monitors:{mil:true,list:[]}};car().vin='MA3SECRET';act.askAi()"); t = json.loads(g.evaluate("Native.load('last_shareText')"))[0]; check('ai question has codes and no identity', 'P0171' in t and 'Swift' in t and 'MA3SECRET' not in t and 'MH 47' not in t.upper(), t[:150])
     # drive mode
     last = lambda m: json.loads(g.evaluate(f"Native.load('last_{m}')") or '[]')
     A('tab', 'live'); A('drive'); g.wait_for_timeout(400); shot('30-drive-empty'); check('drive mode marks the demo', 'Demo, not your car' in g.inner_text('#dInfo'), '')
@@ -78,8 +80,12 @@ with sync_playwright() as p:
     for n, a in [('Home', 'Kandivali West, Mumbai'), ('Office', 'Andheri East, Mumbai')]: g.fill('[name=pn]', n); g.fill('[name=pa]', a); g.click('[data-x=place]')
     g.fill('[name=cn]', 'Asha'); g.fill('[name=cp]', 'abc'); g.click('[data-x=contact]'); check('bad phone number refused', g.evaluate('db.drive.contacts.length') == 0)
     g.fill('[name=cp]', '+91 98200 00000'); g.click('[data-x=contact]'); g.fill('[name=sosName]', 'Asha'); g.fill('[name=sosPhone]', '+919820000000'); g.click('[data-x=apps]'); g.click('[name="app:com.maps"]'); g.click('[name="app:com.music"]'); shot('31-drive-edit')
-    g.evaluate('App.back()'); g.wait_for_timeout(200); check('edits kept', g.evaluate('db.drive.sosPhone') == '+919820000000' and g.locator('#drive .dbtn').count() == 6, g.locator('#drive .dbtn').count())
+    g.evaluate('App.back()'); g.wait_for_timeout(200); check('edits kept', g.evaluate('db.drive.sosPhone') == '+919820000000' and g.locator('#drive .dbtn').count() == 9, g.locator('#drive .dbtn').count())
     A('goTo', '1'); check('navigate', last('navigate') == ['Andheri East, Mumbai']); A('callTo', '0'); check('call', last('dial') == ['+91 98200 00000']); A('media', 'next'); check('music key', last('media') == ['next']); A('openApp', 'com.maps'); check('app opens', last('launchApp') == ['com.maps'])
+    g.evaluate("Native.launchApp('none');App.on('live',{t:Date.now(),v:{'0D':40}});launch('com.google.android.youtube')"); check('video blocked while moving', last('launchApp') == ['none'])
+    g.evaluate("live={'0D':0};launch('com.google.android.youtube')"); check('video opens when stopped', last('launchApp') == ['com.google.android.youtube'])
+    g.evaluate("Native.launchApp('none');live={};launch('com.google.android.youtube')"); check('asks when speed is unknown', last('launchApp') == ['none'] and 'Are you parked' in g.inner_text('.ask')); g.click('.ask [data-n]')
+    A('assistant'); check('assistant opens', g.evaluate("Native.load('last_assistant')") == '[]')
     for _ in range(2): A('limit')
     g.evaluate("App.on('live',{t:Date.now(),v:{'0D':72,'0C':2300,'05':90,VBAT:14.1}})"); check('over limit shown', 'Over limit: 40' in g.inner_text('#dLimit'), g.inner_text('#dLimit')); shot('32-drive')
     g.set_viewport_size({'width': 860, 'height': 400}); g.wait_for_timeout(300); shot('33-drive-land'); check('drive fits sideways', g.evaluate("(e=>e.scrollHeight<=innerHeight&&e.scrollWidth<=innerWidth)(document.querySelector('#drive'))")); g.set_viewport_size({'width': 400, 'height': 860})

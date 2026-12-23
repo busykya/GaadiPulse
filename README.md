@@ -16,7 +16,7 @@ Built with Indian drivers in mind: ₹, km/L, CNG + petrol cars, PUC, insurance 
 
 *Screens show the built-in demo car and sample data.*
 
-> **Status: version 1.3, early release.** The adapter engine is tested against a demo car and an independent ELM327 emulator. It has not yet been proven on real phones, adapters and cars. Reports are welcome in [Issues](../../issues).
+> **Status: version 1.4, early release.** The adapter engine is tested against a demo car and an independent ELM327 emulator. It has not yet been proven on real phones, adapters and cars. Reports are welcome in [Issues](../../issues).
 
 ## What it offers
 
@@ -31,7 +31,10 @@ One uncluttered screen with large buttons for a phone mount, tablet or Android h
 - Tap to set a speed limit. The screen turns red and warns you above it, aloud if you like.
 - Music keys and volume for whichever player you use, and music that gets louder with speed: off, low, medium or high.
 - Current song and album art, if you allow it.
-- Live traffic around you, opened in Google Maps.
+- Assistant button for the voice assistant your phone uses, such as Gemini.
+- Live traffic and turn-by-turn directions in Google Maps, with your speed floating on top if you allow it.
+- YouTube and other video apps open only when the vehicle is standing still.
+- Sound button for your phone's own equaliser, including Dolby Atmos on phones that have it.
 - Spoken warnings that dip the music and can be made +3, +6 or +9 dB louder.
 - A lock that stops accidental taps. Hold to unlock. SOS always works.
 - One-tap navigation in your maps app, calls to favourite people, and shortcuts to up to 8 apps.
@@ -49,6 +52,7 @@ One uncluttered screen with large buttons for a phone mount, tablet or Android h
 ### Trouble code scan
 - Reads confirmed, pending and permanent codes, and explains common ones in plain words with likely causes.
 - Shows engine conditions when the fault was stored, emission self-tests, the VIN and adapter details.
+- Ask an AI app: hands the codes and your model to Gemini or any app you choose, without the VIN or number plate.
 - Clears codes after you confirm. It refuses while the engine is running.
 - Code lookup works without an adapter. The command terminal only allows reading.
 
@@ -108,7 +112,7 @@ For a Wi-Fi adapter, join its Wi-Fi network first, then use **Connect over Wi-Fi
 - Set the phone up before you drive, and do not operate it while driving.
 
 ## Privacy
-There is no account, tracking or server. The network permission is used only to reach a Wi-Fi adapter. Location is used for trips, GPS speed and the SOS message. The list of installed apps is read only to let you choose shortcuts, and never leaves the phone. Showing the current song needs Android's notification access, which is off unless you turn it on; the app uses it only for the music player and does not read notifications. Navigation and traffic open in your maps app, which has its own privacy terms. Backups are files you save yourself, and Android's own backup may include app data if you have it switched on.
+There is no account, tracking or server. The network permission is used only to reach a Wi-Fi adapter. Location is used for trips, GPS speed and the SOS message. The list of installed apps is read only to let you choose shortcuts, and never leaves the phone. Showing the current song needs Android's notification access, which is off unless you turn it on; the app uses it only for the music player and does not read notifications. The floating speed needs permission to display over other apps, also off unless you turn it on. Maps, the assistant, video and AI apps are separate apps with their own privacy terms. Backups are files you save yourself, and Android's own backup may include app data if you have it switched on.
 
 ## What to expect in future
 These are plans, not promises, and the order may change with feedback.

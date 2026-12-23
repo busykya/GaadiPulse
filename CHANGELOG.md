@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4 (December 2026)
+- Drive mode redesigned with bolder shapes and a speed card that turns red over the limit.
+- Assistant, YouTube (parked only) and Sound buttons.
+- Floating speed over Google Maps.
+- Ask an AI app about trouble codes.
+
 ## 1.3 (December 2026)
 - New design: number plate home screen, attention lamps, signboard colours, clearer lists.
 - Drive mode: song and album art, traffic button, larger speed sideways, and a lock against accidental taps.

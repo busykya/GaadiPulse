@@ -19,6 +19,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
+import android.media.audiofx.AudioEffect;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -75,7 +76,7 @@ public class MainActivity extends Activity implements Hub.Ui {
         hub.attach(this);
     }
 
-    @Override protected void onStart() { super.onStart(); hub.uiGps(wantGps && granted("loc")); }
+    @Override protected void onStart() { super.onStart(); hub.hideBubble(); hub.uiGps(wantGps && granted("loc")); }
 
     @Override protected void onStop() { hub.uiGps(false); super.onStop(); }
 
@@ -369,6 +370,40 @@ public class MainActivity extends Activity implements Hub.Ui {
         // ---- drive mode ----
         @JavascriptInterface public void media(String what) { hub.aids.media(what); }
         @JavascriptInterface public void volume(int dir) { hub.aids.volume(dir); }
+        /** Whatever assistant the phone is set to use: Gemini, Google Assistant or another. */
+        @JavascriptInterface public void assistant() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try { startActivity(new Intent(Intent.ACTION_VOICE_COMMAND)); }
+                    catch (RuntimeException e) {
+                        try { startActivity(new Intent(Intent.ACTION_ASSIST)); } catch (RuntimeException e2) { toast("No assistant is set up on this phone"); }
+                    }
+                }
+            });
+        }
+        /** The phone's own equaliser, which is Dolby Atmos on phones that have it. */
+        @JavascriptInterface public void soundPanel() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    Intent i = new Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).putExtra(AudioEffect.EXTRA_AUDIO_SESSION, 0)
+                            .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, getPackageName()).putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC);
+                    try { startActivityForResult(i, 9); } catch (RuntimeException e) { launchSafe(new Intent(Settings.ACTION_SOUND_SETTINGS)); }
+                }
+            });
+        }
+        @JavascriptInterface public void shareText(final String text) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    launchSafe(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Ask an AI app"));
+                }
+            });
+        }
+        @JavascriptInterface public boolean canOverlay() { return Bubble.allowed(MainActivity.this); }
+        @JavascriptInterface public void askOverlay() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { launchSafe(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); }
+            });
+        }
         @JavascriptInterface public String nowPlaying() { return MusicAccess.song(MainActivity.this); }
         @JavascriptInterface public String albumArt() {
             byte[] b = MusicAccess.art(MainActivity.this);
@@ -394,6 +429,7 @@ public class MainActivity extends Activity implements Hub.Ui {
         private void open(final String action, final String uri, final String fallback) {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
+                    if (action.equals(Intent.ACTION_VIEW)) hub.showBubble();
                     try { startActivity(new Intent(action, Uri.parse(uri))); }
                     catch (RuntimeException e) {
                         try { if (fallback == null) throw e; startActivity(new Intent(action, Uri.parse(fallback))); }
@@ -440,7 +476,9 @@ public class MainActivity extends Activity implements Hub.Ui {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
                     Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
-                    if (i == null) toast("That app is no longer installed"); else launchSafe(i);
+                    if (i == null) { toast("That app is not installed"); return; }
+                    hub.showBubble();
+                    launchSafe(i);
                 }
             });
         }

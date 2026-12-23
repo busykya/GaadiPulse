@@ -40,6 +40,9 @@ final class Hub implements TripRecorder.Sink, LocationListener {
     final Store store;
     final TripRecorder trip = new TripRecorder(this);
     final DriveAids aids;
+    final Bubble bubble;
+    private volatile long speedAt;
+    private volatile Double shownSpeed;
     private volatile boolean uiGps;
     private volatile Location lastFix;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -61,6 +64,7 @@ final class Hub implements TripRecorder.Sink, LocationListener {
         app = c;
         store = new Store(c);
         aids = new DriveAids(c);
+        bubble = new Bubble(c);
         recover();
     }
 
@@ -132,11 +136,18 @@ final class Hub implements TripRecorder.Sink, LocationListener {
         uiGps = on;
         main.post(new Runnable() { @Override public void run() {
             gps(needGps());
-            if (!uiGps && session == null && !trip.active) aids.speed(0, 0);     // nothing left to lower it later
+            if (!uiGps && !busy()) aids.speed(0, 0);     // nothing left to lower it later
         } });
     }
 
-    private boolean needGps() { return trip.active && !trip.demo || uiGps && !demoRunning(); }
+    private boolean needGps() { return trip.active && !trip.demo || (uiGps || bubble.shown()) && !demoRunning(); }
+
+    /** Call on the main thread while the app is still in front, just before another app opens. */
+    void showBubble() {
+        if (config.optBoolean("bubble") && bubble.show()) { ensureService(); gps(needGps()); }
+    }
+
+    void hideBubble() { bubble.hide(); gps(needGps()); }
     private boolean demoRunning() { return demo && session != null; }
 
     JSONObject fix() {
@@ -223,6 +234,7 @@ final class Hub implements TripRecorder.Sink, LocationListener {
 
     private void alerts(Map<String, Double> v) {
         Double cool = v.get("05"), volt = v.get("VBAT"), rpm = v.get("0C"), speed = v.containsKey("0D") ? v.get("0D") : v.get("GPS");
+        if (speed != null) { shownSpeed = speed; speedAt = System.currentTimeMillis(); }
         if (speed != null) aids.speed(speed, demo ? 0 : config.optInt("volume"));
         double cMax = config.optDouble("coolantMax", 110), sMax = config.optDouble("speedMax", 0), vMin = config.optDouble("voltMin", 12.4);
         if (cool != null && cool >= cMax) alert("coolant", "Engine is overheating: " + Math.round(cool) + " °C. Stop when it is safe.", 600000);
@@ -348,7 +360,12 @@ final class Hub implements TripRecorder.Sink, LocationListener {
                 if (now - lastCheckpoint < 60000) { store.delete("active"); lastCheckpoint = 0; }
             }
             if (now / 1000 % 5 == 0) refreshNotification();
-            if (session == null && !trip.active) {
+            if (bubble.shown()) {
+                double max = config.optDouble("speedMax", 0);
+                Double s = now - speedAt < 6000 ? shownSpeed : null;
+                bubble.set(s, s != null && max > 0 && s > max);
+            }
+            if (!busy()) {
                 ticking = false;
                 aids.speed(0, 0);
                 app.stopService(new Intent(app, CarService.class));
@@ -356,7 +373,7 @@ final class Hub implements TripRecorder.Sink, LocationListener {
         }
     };
 
-    boolean busy() { return session != null || trip.active; }
+    boolean busy() { return session != null || trip.active || bubble.shown(); }
 
     void ensureService() {
         main.post(new Runnable() {
