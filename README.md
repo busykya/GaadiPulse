@@ -1,1 +1,110 @@
 # GaadiPulse
+
+**Your car's dashboard, mechanic's scanner and service diary in one Android app.** Plug an ELM327 OBD-II adapter into your car, connect your phone, and see what the engine is doing, why the warning lamp is on, what each trip cost and which service is due next.
+
+Built with Indian drivers in mind: ₹, km/L, CNG + petrol cars, PUC, insurance and FASTag reminders. No account, no ads, and your data stays on your phone.
+
+<p>
+<img src="docs/live.png" width="19%" alt="Live speed and engine dial with gauges">
+<img src="docs/scan.png" width="19%" alt="Trouble codes with explanations">
+<img src="docs/trip.png" width="19%" alt="Trip route and statistics">
+<img src="docs/care.png" width="19%" alt="Service schedule with overdue items">
+<img src="docs/fuel.png" width="19%" alt="Fuel economy and spending charts">
+</p>
+
+*Screens show the built-in demo car and sample data.*
+
+> **Status: version 1.0, early release.** The adapter engine is tested against a demo car and an independent ELM327 emulator. It has not yet been proven on real phones, adapters and cars. Reports are welcome in [Issues](../../issues).
+
+## What it offers
+
+### Live dashboard
+- Large speed and rpm dial, plus gauges you choose from about 45 standard readings: coolant, battery, fuel flow, engine load, boost and more. Your car decides which are available.
+- Colour warnings, and a sound alert for overheating, a battery that is not charging, or your own speed limit.
+- Windscreen (HUD) view, and a 0–60 / 0–100 km/h timer for closed roads.
+- Custom sensors for values specific to your car maker.
+
+### Trouble code scan
+- Reads confirmed, pending and permanent codes, and explains common ones in plain words with likely causes.
+- Shows engine conditions when the fault was stored, emission self-tests, the VIN and adapter details.
+- Clears codes after you confirm. It refuses while the engine is running.
+- Code lookup works without an adapter. The command terminal only allows reading.
+
+### Trips
+- Records by itself while the adapter is connected and the engine runs, including with the screen off. GPS-only trips can be started by hand.
+- Route coloured by speed, idling, hard braking, and estimated fuel and cost.
+- Find my car, business trip tag, and CSV export.
+
+### Service and papers
+- Reminders by distance, date, or whichever comes first.
+- Ready-made items for cars, bikes, CNG and electric vehicles, plus PUC, insurance and road tax.
+- Service history with costs, and a printable PDF report.
+
+### Fuel and charging
+- True full-tank mileage, cost per km and monthly spending.
+- Petrol, diesel, CNG, LPG, hybrid and electric, with separate figures for dual-fuel cars.
+- CSV import with column matching, for logs from other apps.
+
+### Made to be easy to read
+Dark and light themes, high contrast, and two larger text sizes. Works upright or sideways.
+
+## Get started
+
+You need Android 8.0 or newer and, for car data, an ELM327-compatible adapter (Bluetooth, Bluetooth LE or Wi-Fi).
+
+1. Download [`download/GaadiPulse.apk`](download/GaadiPulse.apk), open it on the phone and allow the install.
+2. Add your vehicle. Tap **Try demo car** to explore without an adapter.
+3. Plug the adapter into the OBD port and switch the ignition on.
+4. Tap **Connect**, then **Search**, and choose the adapter. If asked for a PIN, try 1234 or 0000.
+
+For a Wi-Fi adapter, join its Wi-Fi network first, then use **Connect over Wi-Fi**. The usual address is 192.168.0.10, port 35000.
+
+## Good to know
+- Most cars sold in India from about 2010 speak OBD-II; earlier ones vary. Bikes need a 6-pin to OBD-II cable.
+- Fuel use from the adapter is an estimate. Correct it against a full-tank fill in the vehicle's settings.
+- Clearing a code does not repair the fault. The scan covers what the car reports through standard OBD-II, so airbag and ABS faults may not appear.
+- Service intervals are typical values. Your owner's manual is the authority.
+- Set the phone up before you drive, and do not operate it while driving.
+
+## Privacy
+There is no account, tracking or server. The network permission is used only to reach a Wi-Fi adapter. Location is used to record trips. Backups are files you save yourself, and Android's own backup may include app data if you have it switched on.
+
+## What to expect in future
+These are plans, not promises, and the order may change with feedback.
+
+**Next: make it dependable**
+- Testing on real phones, cars and adapters, with a list of those confirmed to work
+- Connection fixes for low-cost clone adapters
+- More trouble code explanations
+
+**Later: more useful every day**
+- Street map behind trip routes
+- Photos of bills and receipts in the service history
+- Home screen widgets
+- Hindi and other Indian languages
+- Ready-made sensor sets for popular Indian cars
+
+**Exploring**
+- Reading pump and bill amounts from a photo
+- Android Auto
+- Sharing a vehicle with family
+- Google Play release
+
+Have a request? Open an [issue](../../issues) with your car, phone and adapter names.
+
+## For developers
+
+| Folder | What is inside |
+|---|---|
+| `app/src/main/java/app/gaadipulse/obd` | ELM327 protocol, polling, diagnostics, demo car |
+| `app/src/main/java/app/gaadipulse/trip` | Trip recorder |
+| `app/src/main/java/app/gaadipulse/android` | Bluetooth, BLE and Wi-Fi links, background service, reminders |
+| `app/src/main/assets` | Interface in plain HTML, CSS and JavaScript |
+| `tests` | Engine tests and interface tests |
+
+**Build on Ubuntu:** install the packages listed in `build.sh`, then run `KEYSTORE_PASS=your-password ./build.sh`. It creates a signing key in `signing/` if there is none. That folder is ignored by Git; keep it private and backed up, because updates must use the same key.
+
+**Android Studio:** open the folder. The Gradle files are included but have not been run yet.
+
+## Credits
+Barlow typeface, under the [SIL Open Font License](app/src/main/assets/fonts/OFL.txt). ELM327 is a trademark of its owner. This project is independent and not affiliated with any adapter or vehicle maker.

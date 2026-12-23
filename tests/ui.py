@@ -1,0 +1,74 @@
+"""Drives the interface against DevServer. Usage: ui.py OUTDIR"""
+import sys, json, time, pathlib, datetime as D
+from playwright.sync_api import sync_playwright
+out = pathlib.Path(sys.argv[1]); out.mkdir(exist_ok=True)
+root = pathlib.Path(__file__).resolve().parent.parent / 'app/src/main/assets/index.html'
+MOCK = '''(()=>{const c=(m,a)=>{const x=new XMLHttpRequest();x.open('POST','http://127.0.0.1:8099/call',false);x.send(JSON.stringify([m,a]));return x.responseText};
+const T={hasPerm:()=>true,save:(...a)=>c('save',a)==='true'};
+window.Native=new Proxy({},{get:(_,m)=>T[m]||((...a)=>c(m,a))});
+(async()=>{for(;;){try{const r=await(await fetch('http://127.0.0.1:8099/events')).json();for(const e of r)window.App&&App.on(e[0],e[1])}catch(e){await new Promise(r=>setTimeout(r,300))}}})()})()'''
+bad = 0
+def check(n, ok, got=''):
+    global bad; bad += not ok; print('PASS' if ok else 'FAIL', n, got)
+with sync_playwright() as p:
+    b = p.chromium.launch(args=['--disable-web-security', '--allow-file-access-from-files'])
+    c = b.new_context(viewport={'width': 400, 'height': 860}, device_scale_factor=2, has_touch=True, is_mobile=True)
+    c.add_init_script(MOCK); g = c.new_page(); errs = []
+    g.on('pageerror', lambda e: errs.append(str(e))); g.on('console', lambda m: m.type == 'error' and errs.append(m.text))
+    g.goto(root.as_uri()); g.wait_for_timeout(500)
+    shot = lambda n: (g.wait_for_timeout(280), g.screenshot(path=str(out / f'{n}.png')))
+    A = lambda a, v=None: g.click(f'[data-a="{a}"]' + (f'[data-v="{v}"]' if v else '') + ' >> visible=true')
+    day = lambda n: (D.date.today() - D.timedelta(days=n)).isoformat()
+    shot('01-welcome'); A('vehicle'); 
+    for k, v in dict(name='Swift VXi', cc='1197', year='2021', odo='40000', plate='mh 47 ab 1234').items(): g.fill(f'[name={k}]', v)
+    shot('02-vehicle'); g.click('[data-x=ok]'); g.wait_for_timeout(200)
+    # fuel: two full fills must give a tank-to-tank figure
+    A('tab', 'fuel'); shot('03-fuel-empty')
+    for i, (d, km, q) in enumerate([(75, 40000, 30), (60, 40520, 27.1), (44, 41080, 30.4), (29, 41590, 26.2), (12, 42150, 29.8), (2, 42610, 24.9)]):
+        A('fillNew'); g.fill('[name=date]', day(d)); g.fill('[name=km]', str(km)); g.fill('[name=price]', '103.5'); g.fill('[name=qty]', str(q))
+        if i == 0: check('total computed', g.input_value('[name=amount]') == '3105.00', g.input_value('[name=amount]')); shot('04-fill')
+        g.click('[data-x=ok]'); g.wait_for_timeout(80)
+    t = g.inner_text('#main'); want = (42610 - 40000) / (27.1 + 30.4 + 26.2 + 29.8 + 24.9)
+    check('average economy', f'{want:.1f}' in t, f'{want:.1f}'); shot('05-fuel')
+    check('odometer follows fills', g.evaluate('odo(car())') == 42610, g.evaluate('odo(car())'))
+    # care
+    A('tab', 'care'); A('kits'); g.click('[data-k="0"]'); g.wait_for_timeout(150); A('kits'); g.click('[data-k="1"]'); g.wait_for_timeout(150)
+    g.evaluate(f"db.care[0].km=33000;db.care[0].date='{day(250)}';db.care.find(c=>c.name.startsWith('PUC')).dueDate='{day(-9)}';db.care.find(c=>c.name.startsWith('Ins')).dueDate='{day(4)}';commit()")
+    t = g.inner_text('#main'); check('overdue and upcoming', 'Overdue' in t and '4 days late' in t and 'in 390 km' in t and 'Engine oil' in t, ''); shot('06-care')
+    g.click('.item:has-text("Insurance renewal") [data-a=done]'); g.fill('[name=cost]', '14200'); g.click('[data-x=ok]'); g.wait_for_timeout(150)
+    check('done moves it a year on', g.evaluate("due(car(),db.care.find(c=>c.name.startsWith('Ins'))).days") > 360, '')
+    rem = json.loads(json.loads(g.evaluate("(()=>{syncReminders();return Native.load('last_remind')})()"))[0]); check('reminders scheduled', len(rem) > 0, rem[0])
+    A('careAdd'); shot('07-care-add'); g.click('.wrap .btn >> nth=4'); g.click('[data-x=ok]'); g.wait_for_timeout(100)
+    A('careTab', 'log'); shot('08-history'); A('report'); g.wait_for_timeout(100); g.pdf(path=str(out / 'report.pdf'), format='A4')
+    # live on the demo car
+    A('tab', 'live'); shot('09-live-off'); A('demo'); g.wait_for_timeout(9000); shot('10-live')
+    check('dial shows speed', g.inner_text('#spd') if False else g.text_content('#spd') != '–', g.text_content('#spd') + ' ' + g.text_content('#rpmT'))
+    vals = g.eval_on_selector_all('.tile .n span', 'e=>e.map(x=>x.textContent)'); check('tiles filled', '–' not in vals[:2], vals)
+    A('tile', '05'); g.wait_for_timeout(1300); shot('11-gauge'); g.evaluate('App.back()')
+    A('editTiles'); shot('12-choose'); g.evaluate('App.back()'); A('hud'); g.wait_for_timeout(400); shot('13-hud'); g.evaluate('App.back()'); A('timer'); g.wait_for_timeout(500); shot('14-timer'); g.evaluate('App.back()')
+    # scan, clear
+    A('tab', 'diag'); A('scan'); g.wait_for_selector('.code'); shot('15-scan'); t = g.inner_text('#main'); check('codes shown', 'P0171' in t and 'P0420' in t, '')
+    A('clear'); g.wait_for_timeout(100); shot('16-clear'); g.click('.ask [data-y]'); g.wait_for_timeout(2500); check('codes cleared', 'No trouble codes' in g.inner_text('#main'), '')
+    A('info'); g.wait_for_timeout(1200); shot('17-info'); check('VIN shown', 'DEMO0GAADIPULSE00' in g.inner_text('.sheet'), ''); g.evaluate('App.back()')
+    A('terminal'); g.fill('[name=c]', '04'); g.click('form .btn'); g.wait_for_timeout(500); check('terminal blocks clear', 'Only read' in g.inner_text('pre'), ''); g.evaluate('App.back()')
+    # trip
+    g.wait_for_timeout(int(float(sys.argv[2]) * 1000) if len(sys.argv) > 2 else 8000)
+    A('tab', 'trips'); A('trip'); g.click('.ask [data-y]'); g.wait_for_timeout(900); shot('18-trips'); check('trip saved', g.locator('[data-a=tripOpen]').count() == 1, '')
+    check('ended trip does not restart', g.locator('text=End trip').count() == 0, '')
+    A('tripOpen'); g.wait_for_timeout(200); shot('19-trip'); g.evaluate('App.back()')
+    # adapter, settings, light theme, big text, landscape
+    A('adapter'); g.wait_for_timeout(200); shot('20-adapter'); g.click('[data-x=off]'); g.wait_for_timeout(300); g.evaluate('App.back()')
+    A('settings'); shot('21-settings'); g.select_option('[name=theme]', 'light'); g.evaluate('App.back()'); A('tab', 'care'); shot('22-care-light'); A('tab', 'live'); A('demo'); g.wait_for_timeout(5000); shot('23-live-light')
+    g.evaluate("db.set.text='huge';db.set.theme='dark';theme();draw()"); shot('24-huge'); 
+    for tb in ['diag', 'trips', 'care', 'fuel', 'live']:
+        A('tab', tb); w = g.evaluate('document.documentElement.scrollWidth>innerWidth||$("#main").scrollWidth>$("#main").clientWidth'); check('no sideways overflow, huge text: ' + tb, not w, '')
+    g.evaluate("db.set.text='';theme();draw()"); g.set_viewport_size({'width': 860, 'height': 400}); g.wait_for_timeout(500); shot('25-landscape'); g.set_viewport_size({'width': 400, 'height': 860})
+    # CSV import and backup round trip, hostile content
+    n0 = g.evaluate('db.fuel.length'); g.evaluate("importFor='csv'")
+    g.evaluate("App.on('file',{text:'\"## Log\"\\n\"Data\",\"Odo (km)\",\"Fuel (litres)\",\"Full\",\"Price\"\\n\"2026-01-05 10:00\",\"38000\",\"25.5\",\"1\",\"2600\"\\n\"2026-01-20\",\"38500\",\"26\",\"0\",\"2650\"\\n'})")
+    shot('26-import'); g.select_option('[name=date]', '0'); g.click('.sheet [data-x=ok]'); g.wait_for_timeout(200); check('csv import', g.evaluate('db.fuel.length') == n0 + 2, g.evaluate("db.fuel.slice(-1)[0].full") )
+    g.evaluate("db.vehicles[0].name='<img src=x onerror=window.pwn=1>';commit();act.garage()"); g.wait_for_timeout(200); check('names are escaped', not g.evaluate('window.pwn||0'), '')
+    g.evaluate('App.back();act.settings()'); A('backup'); last = json.loads(g.evaluate("Native.load('last_exportFile')")); g.evaluate("App.back();db.fuel=[];commit();importFor='backup'"); g.evaluate("t=>App.on('file',{text:t})", last[2]); g.click('.ask [data-y]'); g.wait_for_timeout(200); check('backup restores', g.evaluate('db.fuel.length') == n0 + 2, '')
+    g.reload(); g.wait_for_timeout(500); check('data survives restart', g.evaluate('db.fuel.length') == n0 + 2, '')
+    check('no script errors', not errs, errs[:5]); b.close()
+sys.exit(bad > 0)

@@ -1,0 +1,312 @@
+package app.gaadipulse.android;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.le.BluetoothLeScanner;
+import android.bluetooth.le.ScanCallback;
+import android.bluetooth.le.ScanResult;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.print.PrintAttributes;
+import android.print.PrintManager;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.HashSet;
+import java.util.Set;
+
+/** Hosts the bundled interface and gives it a narrow bridge to the car, storage and system dialogs. */
+public class MainActivity extends Activity implements Hub.Ui {
+    private static final int EXPORT = 1, IMPORT = 2, BT_ON = 3, PERM = 10;
+    private WebView web;
+    private Hub hub;
+    private boolean pageReady;
+    private String exportText;
+    private String permKind;
+    private boolean scanning;
+    private final Set<String> seen = new HashSet<String>();
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        hub = Hub.get(this);
+        web = new WebView(this);
+        web.setBackgroundColor(Color.parseColor("#101312"));
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setAllowFileAccess(false);
+        web.getSettings().setAllowContentAccess(false);
+        web.getSettings().setTextZoom(Math.min(130, Math.round(getResources().getConfiguration().fontScale * 100)));
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, String u) { return true; }   // stay on the bundled page
+        });
+        web.addJavascriptInterface(new Bridge(), "Native");
+        setContentView(web);
+        web.loadUrl("file:///android_asset/index.html");
+        hub.attach(this);
+    }
+
+    @Override protected void onDestroy() {
+        stopScan();
+        hub.detach(this);
+        web.destroy();
+        super.onDestroy();
+    }
+
+    @Override public void onBackPressed() {
+        if (!pageReady) { super.onBackPressed(); return; }
+        web.evaluateJavascript("App.back()", new ValueCallback<String>() {
+            @Override public void onReceiveValue(String v) { if (!"true".equals(v)) moveTaskToBack(true); }
+        });
+    }
+
+    @Override public void event(String type, JSONObject data) {
+        if (pageReady) web.evaluateJavascript("App.on(" + JSONObject.quote(type) + "," + data + ")", null);
+    }
+
+    private void emit(final String type, final JSONObject d) {
+        runOnUiThread(new Runnable() { @Override public void run() { event(type, d); } });
+    }
+
+    private void toast(String text) {
+        try { emit("toast", new JSONObject().put("text", text)); } catch (JSONException ignored) { }
+    }
+
+    // ---- permissions ---------------------------------------------------------------------
+
+    private String[] permissions(String kind) {
+        if (kind.equals("bt")) {
+            if (Build.VERSION.SDK_INT >= 31) return new String[]{"android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_SCAN"};
+            return new String[]{Manifest.permission.ACCESS_FINE_LOCATION};      // scanning needs it before Android 12
+        }
+        if (kind.equals("notif")) return Build.VERSION.SDK_INT >= 33 ? new String[]{"android.permission.POST_NOTIFICATIONS"} : new String[0];
+        return new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION};
+    }
+
+    private boolean granted(String kind) {
+        String[] p = permissions(kind);
+        return p.length == 0 || checkSelfPermission(p[0]) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void permResult(String kind) {
+        if (kind.equals("loc") && granted("loc") && hub.trip.active) hub.ensureService();
+        try { emit("perm", new JSONObject().put("kind", kind).put("granted", granted(kind))); } catch (JSONException ignored) { }
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
+        if (code == PERM && permKind != null) { String k = permKind; permKind = null; permResult(k); }
+    }
+
+    // ---- finding adapters ----------------------------------------------------------------
+
+    private void found(BluetoothDevice d, String name, boolean ble) {
+        try {
+            if (name == null) name = d.getName();
+            if (name == null || name.isEmpty() || !seen.add(d.getAddress() + ble)) return;
+            emit("device", new JSONObject().put("name", name).put("addr", d.getAddress()).put("type", ble ? "ble" : "bt")
+                    .put("paired", d.getBondState() == BluetoothDevice.BOND_BONDED));
+        } catch (JSONException ignored) { } catch (SecurityException ignored) { }
+    }
+
+    private final BroadcastReceiver discovery = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            BluetoothDevice d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+            if (d != null && d.getType() != BluetoothDevice.DEVICE_TYPE_LE) found(d, i.getStringExtra(BluetoothDevice.EXTRA_NAME), false);
+        }
+    };
+
+    private final ScanCallback ble = new ScanCallback() {
+        @Override public void onScanResult(int type, ScanResult r) {
+            found(r.getDevice(), r.getScanRecord() == null ? null : r.getScanRecord().getDeviceName(), true);
+        }
+    };
+
+    private void scan() {
+        BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
+        if (a == null) { toast("This phone has no Bluetooth"); return; }
+        if (!granted("bt")) { toast("Allow Bluetooth access to find the adapter"); return; }
+        try {
+            if (!a.isEnabled()) { startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), BT_ON); return; }
+            stopScan();
+            seen.clear();
+            for (BluetoothDevice d : a.getBondedDevices()) found(d, null, d.getType() == BluetoothDevice.DEVICE_TYPE_LE);
+            registerReceiver(discovery, new IntentFilter(BluetoothDevice.ACTION_FOUND));
+            scanning = true;
+            a.startDiscovery();
+            BluetoothLeScanner s = a.getBluetoothLeScanner();
+            if (s != null) s.startScan(ble);
+            web.postDelayed(new Runnable() { @Override public void run() { stopScan(); } }, 15000);
+        } catch (SecurityException e) { toast("Allow Bluetooth access to find the adapter"); }
+    }
+
+    private void stopScan() {
+        if (!scanning) return;
+        scanning = false;
+        try { unregisterReceiver(discovery); } catch (IllegalArgumentException ignored) { }
+        try {
+            BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
+            a.cancelDiscovery();
+            if (a.isEnabled() && a.getBluetoothLeScanner() != null) a.getBluetoothLeScanner().stopScan(ble);
+        } catch (RuntimeException ignored) { }
+        emit("scanDone", new JSONObject());
+    }
+
+    // ---- files ---------------------------------------------------------------------------
+
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        if (code == BT_ON) { if (result == RESULT_OK) scan(); else emit("scanDone", new JSONObject()); return; }
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        Uri u = data.getData();
+        try {
+            if (code == EXPORT && exportText != null) {
+                OutputStream o = getContentResolver().openOutputStream(u);
+                try { o.write(exportText.getBytes("UTF-8")); } finally { o.close(); }
+                toast("File saved");
+            } else if (code == IMPORT) {
+                emit("file", new JSONObject().put("text", Store.read(getContentResolver().openInputStream(u))));
+            }
+        } catch (IOException e) { toast("Could not use that file"); }
+        catch (JSONException e) { toast("Could not read that file"); }
+        exportText = null;
+    }
+
+    private void launch(Intent i, int code) {
+        try { startActivityForResult(i, code); } catch (RuntimeException e) { toast("No app on this phone can do that"); }
+    }
+
+    // ---- bridge --------------------------------------------------------------------------
+
+    /** Every method here runs on WebView's own thread. Only the bundled page can call it. */
+    private final class Bridge {
+        @JavascriptInterface public void ready() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { pageReady = true; event("status", hub.status()); }
+            });
+        }
+        @JavascriptInterface public String load(String key) { return hub.store.load(key); }
+        @JavascriptInterface public boolean save(String key, String text) { return hub.store.save(key, text); }
+        @JavascriptInterface public String trips() { return hub.trips().toString(); }
+        @JavascriptInterface public void saveTrips(String json) { hub.store.save("trips", json); }
+        @JavascriptInterface public void deleteTrip(String id) {
+            JSONArray all = hub.trips(), keep = new JSONArray();
+            for (int i = 0; i < all.length(); i++) if (!all.optJSONObject(i).optString("id").equals(id)) keep.put(all.optJSONObject(i));
+            hub.store.save("trips", keep.toString());
+            hub.store.delete("trip_" + id);
+        }
+
+        @JavascriptInterface public void connect(String cfg) {
+            try { hub.connect(new JSONObject(cfg)); } catch (JSONException e) { toast("Bad adapter settings"); }
+        }
+        @JavascriptInterface public void disconnect() { hub.disconnect(); }
+        @JavascriptInterface public void watch(String keys) { hub.wanted(array(keys)); }
+        @JavascriptInterface public void customs(String list) { hub.customs(array(list)); }
+        @JavascriptInterface public void configure(String json) {
+            try { hub.configure(new JSONObject(json)); } catch (JSONException ignored) { }
+        }
+        @JavascriptInterface public void speedOnly(boolean on) { hub.speedOnly(on); }
+        @JavascriptInterface public void request(String id, String kind, String arg) { hub.request(id, kind, arg); }
+        @JavascriptInterface public void tripStart() { hub.startTrip(); }
+        @JavascriptInterface public void tripStop() { hub.stopTrip(); }
+
+        @JavascriptInterface public boolean hasPerm(String kind) { return granted(kind); }
+        @JavascriptInterface public void askPerm(final String kind) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (granted(kind)) { permResult(kind); return; }
+                    permKind = kind;
+                    requestPermissions(permissions(kind), PERM);
+                }
+            });
+        }
+        @JavascriptInterface public void scan() {
+            runOnUiThread(new Runnable() { @Override public void run() { MainActivity.this.scan(); } });
+        }
+        @JavascriptInterface public void stopScan() {
+            runOnUiThread(new Runnable() { @Override public void run() { MainActivity.this.stopScan(); } });
+        }
+
+        @JavascriptInterface public void keepAwake(final boolean on) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }
+            });
+        }
+        @JavascriptInterface public void theme(final boolean dark) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    int c = Color.parseColor(dark ? "#101312" : "#EEF0EC");
+                    getWindow().setStatusBarColor(c);
+                    getWindow().setNavigationBarColor(dark ? c : Color.BLACK);
+                    getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+                }
+            });
+        }
+        @JavascriptInterface public void exportFile(final String name, final String mime, final String text) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    exportText = text;
+                    launch(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime)
+                            .putExtra(Intent.EXTRA_TITLE, name), EXPORT);
+                }
+            });
+        }
+        @JavascriptInterface public void importFile() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    launch(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), IMPORT);
+                }
+            });
+        }
+        /** The page lays out its print view first; Android's dialog can save it as a PDF. */
+        @JavascriptInterface public void print(final String title) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    ((PrintManager) getSystemService(PRINT_SERVICE)).print(title, web.createPrintDocumentAdapter(title),
+                            new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
+                }
+            });
+        }
+        @JavascriptInterface public void openMap(final String lat, final String lon, final String label) {
+            final double a = Double.parseDouble(lat), o = Double.parseDouble(lon);
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    Uri u = Uri.parse("geo:" + a + "," + o + "?q=" + a + "," + o + "(" + Uri.encode(label) + ")");
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (RuntimeException e) { toast("No maps app found"); }
+                }
+            });
+        }
+        @JavascriptInterface public void openMaps(final String query) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(query)))); }
+                    catch (RuntimeException e) { toast("No maps app found"); }
+                }
+            });
+        }
+        @JavascriptInterface public void remind(String json) { Reminders.schedule(MainActivity.this, json); }
+
+        private JSONArray array(String s) { try { return new JSONArray(s); } catch (JSONException e) { return new JSONArray(); } }
+    }
+}
