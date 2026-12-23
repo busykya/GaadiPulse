@@ -7,7 +7,7 @@ SRC=app/src/main; OUT=build; JAR=/usr/lib/android-sdk/platforms/android-23/andro
 [ -f $JAR ] || JAR=/usr/share/maven-repo/com/android/android/23/android-23.jar
 RES=/usr/share/android-framework-res/framework-res.apk
 rm -rf $OUT; mkdir -p $OUT/gen $OUT/cls
-VER="--min-sdk-version 26 --target-sdk-version 34 --version-code 2 --version-name 1.0.1"
+VER="--min-sdk-version 26 --target-sdk-version 34 --version-code 3 --version-name 1.1"
 aapt2 compile --dir $SRC/res -o $OUT/res.zip
 aapt2 link -I $RES --manifest $SRC/AndroidManifest.xml $VER -A $SRC/assets --java $OUT/gen -o $OUT/raw.apk $OUT/res.zip
 javac -nowarn -source 8 -target 8 -bootclasspath $JAR -d $OUT/cls $(find $SRC/java $OUT/gen -name '*.java')

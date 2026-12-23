@@ -6,6 +6,7 @@ Built with Indian drivers in mind: ₹, km/L, CNG + petrol cars, PUC, insurance 
 
 <p>
 <img src="docs/live.png" width="19%" alt="Live speed and engine dial with gauges">
+<img src="docs/drive.png" width="19%" alt="Drive mode with speed, music and shortcuts">
 <img src="docs/scan.png" width="19%" alt="Trouble codes with explanations">
 <img src="docs/trip.png" width="19%" alt="Trip route and statistics">
 <img src="docs/care.png" width="19%" alt="Service schedule with overdue items">
@@ -14,9 +15,20 @@ Built with Indian drivers in mind: ₹, km/L, CNG + petrol cars, PUC, insurance 
 
 *Screens show the built-in demo car and sample data.*
 
-> **Status: version 1.0.1, early release.** The adapter engine is tested against a demo car and an independent ELM327 emulator. It has not yet been proven on real phones, adapters and cars. Reports are welcome in [Issues](../../issues).
+> **Status: version 1.1, early release.** The adapter engine is tested against a demo car and an independent ELM327 emulator. It has not yet been proven on real phones, adapters and cars. Reports are welcome in [Issues](../../issues).
 
 ## What it offers
+
+### Drive mode
+One uncluttered screen with large buttons for a phone mount, tablet or Android head unit, upright or sideways.
+- Big speed from the car, or from the phone's GPS when no adapter is connected, with direction and clock.
+- Tap to set a speed limit. The screen turns red and warns you above it, aloud if you like.
+- Music keys and volume for whichever player you use, and optional louder music at higher speed.
+- One-tap navigation in your maps app, calls to favourite people, and shortcuts to up to 8 apps.
+- SOS: call 112, or prepare a message with your location for your emergency contact. You press call or send yourself.
+- Can open at start, or replace the home screen on a tablet that stays in the car.
+
+![Drive mode sideways](docs/drive-landscape.png)
 
 ### Live dashboard
 - Large speed and rpm dial, plus gauges you choose from about 45 standard readings: coolant, battery, fuel flow, engine load, boost and more. Your car decides which are available.
@@ -50,7 +62,7 @@ Dark and light themes, high contrast, and two larger text sizes. Works upright o
 
 ## Get started
 
-You need Android 8.0 or newer and, for car data, an ELM327-compatible adapter (Bluetooth, Bluetooth LE or Wi-Fi).
+You need Android 8.0 or newer. For car data you also need an ELM327-compatible adapter (Bluetooth, Bluetooth LE or Wi-Fi).
 
 1. Download [`download/GaadiPulse.apk`](download/GaadiPulse.apk), open it on the phone and allow the install.
 2. Add your vehicle. Tap **Try demo car** to explore without an adapter.
@@ -64,10 +76,11 @@ For a Wi-Fi adapter, join its Wi-Fi network first, then use **Connect over Wi-Fi
 - Fuel use from the adapter is an estimate. Correct it against a full-tank fill in the vehicle's settings.
 - Clearing a code does not repair the fault. The scan covers what the car reports through standard OBD-II, so airbag and ABS faults may not appear.
 - Service intervals are typical values. Your owner's manual is the authority.
+- SOS is not automatic crash detection and does not replace calling 112.
 - Set the phone up before you drive, and do not operate it while driving.
 
 ## Privacy
-There is no account, tracking or server. The network permission is used only to reach a Wi-Fi adapter. Location is used to record trips. Backups are files you save yourself, and Android's own backup may include app data if you have it switched on.
+There is no account, tracking or server. The network permission is used only to reach a Wi-Fi adapter. Location is used for trips, GPS speed and the SOS message. The list of installed apps is read only to let you choose shortcuts, and never leaves the phone. Backups are files you save yourself, and Android's own backup may include app data if you have it switched on.
 
 ## What to expect in future
 These are plans, not promises, and the order may change with feedback.
@@ -78,6 +91,8 @@ These are plans, not promises, and the order may change with feedback.
 - More trouble code explanations
 
 **Later: more useful every day**
+- Automatic crash alert, only once it is proven reliable
+- Weather on the way
 - Street map behind trip routes
 - Photos of bills and receipts in the service history
 - Home screen widgets

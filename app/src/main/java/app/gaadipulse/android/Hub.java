@@ -39,6 +39,9 @@ final class Hub implements TripRecorder.Sink, LocationListener {
     final Context app;
     final Store store;
     final TripRecorder trip = new TripRecorder(this);
+    final DriveAids aids;
+    private volatile boolean uiGps;
+    private volatile Location lastFix;
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile Ui ui;
     private volatile ObdSession session;
@@ -57,6 +60,7 @@ final class Hub implements TripRecorder.Sink, LocationListener {
     private Hub(Context c) {
         app = c;
         store = new Store(c);
+        aids = new DriveAids(c);
         recover();
     }
 
@@ -117,7 +121,31 @@ final class Hub implements TripRecorder.Sink, LocationListener {
     synchronized void customs(JSONArray list) { customs = list; if (session != null) session.setCustom(list); }
     synchronized void speedOnly(boolean on) { speedOnly = on; if (session != null) session.speedOnly = on; }
 
-    synchronized void configure(JSONObject c) { config = c; applyConfig(); }
+    synchronized void configure(final JSONObject c) {
+        config = c;
+        applyConfig();
+        main.post(new Runnable() { @Override public void run() { aids.voice(c.optBoolean("voice")); } });
+    }
+
+    /** The screen wants GPS speed. Only while it is visible; trips ask for GPS on their own. */
+    void uiGps(boolean on) {
+        uiGps = on;
+        main.post(new Runnable() { @Override public void run() {
+            gps(needGps());
+            if (!uiGps && session == null && !trip.active) aids.speed(0, false);     // nothing left to lower it later
+        } });
+    }
+
+    private boolean needGps() { return trip.active && !trip.demo || uiGps && !demoRunning(); }
+    private boolean demoRunning() { return demo && session != null; }
+
+    JSONObject fix() {
+        Location l = lastFix;
+        JSONObject o = new JSONObject();
+        if (l == null || System.currentTimeMillis() - l.getTime() > 600000) return o;
+        try { o.put("lat", l.getLatitude()).put("lon", l.getLongitude()); } catch (JSONException ignored) { }
+        return o;
+    }
 
     private void applyConfig() {
         ObdSession s = session;
@@ -194,7 +222,8 @@ final class Hub implements TripRecorder.Sink, LocationListener {
     }
 
     private void alerts(Map<String, Double> v) {
-        Double cool = v.get("05"), volt = v.get("VBAT"), rpm = v.get("0C"), speed = v.get("0D");
+        Double cool = v.get("05"), volt = v.get("VBAT"), rpm = v.get("0C"), speed = v.containsKey("0D") ? v.get("0D") : v.get("GPS");
+        if (speed != null) aids.speed(speed, config.optBoolean("volume") && !demo);
         double cMax = config.optDouble("coolantMax", 110), sMax = config.optDouble("speedMax", 0), vMin = config.optDouble("voltMin", 12.4);
         if (cool != null && cool >= cMax) alert("coolant", "Engine is overheating: " + Math.round(cool) + " °C. Stop when it is safe.", 600000);
         if (volt != null && rpm != null && rpm > 1000 && volt < vMin) alert("volt", "Battery is not charging: " + volt + " V", 600000);
@@ -206,7 +235,8 @@ final class Hub implements TripRecorder.Sink, LocationListener {
         Long l = alerted.get(key);
         if (l != null && now - l < quietMs) return;
         alerted.put(key, now);
-        if (config.optBoolean("sound", true)) {
+        boolean spoken = config.optBoolean("voice") && aids.speak(text);
+        if (!spoken && config.optBoolean("sound", true)) {
             try {
                 final ToneGenerator g = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90);
                 g.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 900);
@@ -281,10 +311,13 @@ final class Hub implements TripRecorder.Sink, LocationListener {
     @Override public void onLocationChanged(Location l) {
         long now = System.currentTimeMillis();
         double kmh = l.hasSpeed() ? l.getSpeed() * 3.6 : 0;
+        lastFix = l;
         trip.onGps(now, l.getLatitude(), l.getLongitude(), kmh, l.hasAccuracy() ? l.getAccuracy() : 20);
         if (!state.equals("ready")) {
             Map<String, Double> v = new HashMap<String, Double>(live);
             v.put("GPS", kmh);
+            if (l.hasBearing() && kmh > 5) v.put("HEAD", (double) l.getBearing());
+            alerts(v);
             postLive(now, v);
         }
     }
@@ -298,7 +331,7 @@ final class Hub implements TripRecorder.Sink, LocationListener {
             long now = System.currentTimeMillis();
             boolean was = trip.active;
             trip.tick(now);
-            gps(trip.active && !trip.demo);
+            gps(needGps());
             if (trip.active) {
                 post("trip", trip.summary(now));
                 if (now - lastCheckpoint > 30000 && !trip.demo) {
@@ -314,6 +347,7 @@ final class Hub implements TripRecorder.Sink, LocationListener {
             if (now / 1000 % 5 == 0) refreshNotification();
             if (session == null && !trip.active) {
                 ticking = false;
+                aids.speed(0, false);
                 app.stopService(new Intent(app, CarService.class));
             } else main.postDelayed(this, 1000);
         }

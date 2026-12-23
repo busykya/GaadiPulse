@@ -21,6 +21,11 @@
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
+    <queries>
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    </queries>
+
     <application android:label="GaadiPulse" android:icon="@mipmap/ic_launcher" android:theme="@style/App"
         android:allowBackup="true" android:hardwareAccelerated="true">
         <activity android:name="app.gaadipulse.android.MainActivity" android:exported="true" android:launchMode="singleTask"
@@ -31,6 +36,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Off until the user turns on "Use as home screen", so phones are not asked to pick a launcher. -->
+        <activity-alias android:name="app.gaadipulse.android.Home" android:targetActivity="app.gaadipulse.android.MainActivity"
+            android:enabled="false" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
         <service android:name="app.gaadipulse.android.CarService" android:exported="false"
             android:foregroundServiceType="location|connectedDevice" />
         <receiver android:name="app.gaadipulse.android.Reminders" android:exported="false">

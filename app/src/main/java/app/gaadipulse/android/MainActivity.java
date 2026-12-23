@@ -9,16 +9,23 @@ import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanResult;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
+import android.provider.Settings;
+import android.util.Base64;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -30,6 +37,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.HashSet;
@@ -43,7 +51,8 @@ public class MainActivity extends Activity implements Hub.Ui {
     private boolean pageReady;
     private String exportText;
     private String permKind;
-    private boolean scanning;
+    private boolean scanning, immersive, dark = true;
+    private volatile boolean wantGps;
     private final Set<String> seen = new HashSet<String>();
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -64,6 +73,18 @@ public class MainActivity extends Activity implements Hub.Ui {
         setContentView(web);
         web.loadUrl("file:///android_asset/index.html");
         hub.attach(this);
+    }
+
+    @Override protected void onStart() { super.onStart(); hub.uiGps(wantGps && granted("loc")); }
+
+    @Override protected void onStop() { hub.uiGps(false); super.onStop(); }
+
+    @Override public void onWindowFocusChanged(boolean has) { super.onWindowFocusChanged(has); if (has) bars(); }
+
+    private void bars() {
+        int f = dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (immersive) f = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION;
+        getWindow().getDecorView().setSystemUiVisibility(f);
     }
 
     @Override protected void onDestroy() {
@@ -194,6 +215,10 @@ public class MainActivity extends Activity implements Hub.Ui {
         try { startActivityForResult(i, code); } catch (RuntimeException e) { toast("No app on this phone can do that"); }
     }
 
+    private void launchSafe(Intent i) {
+        try { startActivity(i); } catch (RuntimeException e) { toast("Could not open that"); }
+    }
+
     // ---- bridge --------------------------------------------------------------------------
 
     /** Every method here runs on WebView's own thread. Only the bundled page can call it. */
@@ -259,7 +284,8 @@ public class MainActivity extends Activity implements Hub.Ui {
                     int c = Color.parseColor(dark ? "#101312" : "#EEF0EC");
                     getWindow().setStatusBarColor(c);
                     getWindow().setNavigationBarColor(dark ? c : Color.BLACK);
-                    getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+                    MainActivity.this.dark = dark;
+                    bars();
                 }
             });
         }
@@ -305,6 +331,77 @@ public class MainActivity extends Activity implements Hub.Ui {
                 }
             });
         }
+        // ---- drive mode ----
+        @JavascriptInterface public void media(String what) { hub.aids.media(what); }
+        @JavascriptInterface public void volume(int dir) { hub.aids.volume(dir); }
+        @JavascriptInterface public String fix() { return hub.fix().toString(); }
+        @JavascriptInterface public void gpsLive(boolean on) { wantGps = on; hub.uiGps(on && granted("loc")); }
+        @JavascriptInterface public void immersive(final boolean on) {
+            runOnUiThread(new Runnable() { @Override public void run() { immersive = on; bars(); } });
+        }
+        private void open(final String action, final String uri, final String fallback) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try { startActivity(new Intent(action, Uri.parse(uri))); }
+                    catch (RuntimeException e) {
+                        try { if (fallback == null) throw e; startActivity(new Intent(action, Uri.parse(fallback))); }
+                        catch (RuntimeException e2) { toast("No app on this phone can do that"); }
+                    }
+                }
+            });
+        }
+        @JavascriptInterface public void navigate(String place) {
+            open(Intent.ACTION_VIEW, "google.navigation:q=" + Uri.encode(place), "geo:0,0?q=" + Uri.encode(place));
+        }
+        /** Opens the dialler with the number filled in. The driver presses call, so no phone permission is needed. */
+        @JavascriptInterface public void dial(String number) { open(Intent.ACTION_DIAL, "tel:" + Uri.encode(number), null); }
+        @JavascriptInterface public void sms(final String number, final String text) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try { startActivity(new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number))).putExtra("sms_body", text)); }
+                    catch (RuntimeException e) { toast("No messaging app found"); }
+                }
+            });
+        }
+        @JavascriptInterface public String apps() {
+            JSONArray out = new JSONArray();
+            PackageManager pm = getPackageManager();
+            try {
+                for (ResolveInfo r : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0))
+                    if (!r.activityInfo.packageName.equals(getPackageName()))
+                        out.put(new JSONObject().put("pkg", r.activityInfo.packageName).put("name", String.valueOf(r.loadLabel(pm))));
+            } catch (JSONException ignored) { }
+            return out.toString();
+        }
+        @JavascriptInterface public String appIcon(String pkg) {
+            try {
+                Drawable d = getPackageManager().getApplicationIcon(pkg);
+                Bitmap b = Bitmap.createBitmap(112, 112, Bitmap.Config.ARGB_8888);
+                d.setBounds(0, 0, 112, 112);
+                d.draw(new Canvas(b));
+                ByteArrayOutputStream o = new ByteArrayOutputStream();
+                b.compress(Bitmap.CompressFormat.PNG, 100, o);
+                return "data:image/png;base64," + Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP);
+            } catch (PackageManager.NameNotFoundException e) { return ""; }
+        }
+        @JavascriptInterface public void launchApp(final String pkg) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+                    if (i == null) toast("That app is no longer installed"); else launchSafe(i);
+                }
+            });
+        }
+        @JavascriptInterface public boolean isHome() {
+            return getPackageManager().getComponentEnabledSetting(home()) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+        }
+        @JavascriptInterface public void setHome(final boolean on) {
+            getPackageManager().setComponentEnabledSetting(home(), on ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                    : PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+            if (on) runOnUiThread(new Runnable() { @Override public void run() { launchSafe(new Intent(Settings.ACTION_HOME_SETTINGS)); } });
+        }
+        private ComponentName home() { return new ComponentName(MainActivity.this, "app.gaadipulse.android.Home"); }
+
         @JavascriptInterface public void remind(String json) { Reminders.schedule(MainActivity.this, json); }
 
         private JSONArray array(String s) { try { return new JSONArray(s); } catch (JSONException e) { return new JSONArray(); } }

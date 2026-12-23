@@ -19,7 +19,8 @@ const addMonths = (d, m) => { const x = new Date(at(d)), day = x.getDate(); x.se
 const ICON = {
   live: 'M4 18a9 9 0 1 1 16 0M12 14l4-5', diag: 'M3 12h4l3-7 4 14 3-7h4', trips: 'M6 20a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM9 17h6a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6',
   care: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-8 8l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 8-8z', fuel: 'M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M7 8h4M14 11h2a2 2 0 0 1 2 2v3a1.5 1.5 0 0 0 3 0V9l-3-3',
-  gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', back: 'M15 5l-7 7 7 7', down: 'M6 9l6 6 6-6', go: 'M9 6l6 6-6 6', close: 'M6 6l12 12M18 6L6 18'
+  gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', prev: 'M18 5L8 12l10 7zM5 5v14', play: 'M4 5l9 7-9 7zM16 5v14M20 5v14', next: 'M6 5l10 7-10 7zM19 5v14', minus: 'M4 9v6h4l5 4V5L8 9zM16 12h5', plus: 'M4 9v6h4l5 4V5L8 9zM16 12h5M18.5 9.5v5',
+  nav: 'M12 3l7 17-7-4-7 4z', call: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2', back: 'M15 5l-7 7 7 7', down: 'M6 9l6 6 6-6', go: 'M9 6l6 6-6 6', close: 'M6 6l12 12M18 6L6 18'
 };
 const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
 
@@ -29,8 +30,9 @@ const FILL = { petrol: ['Petrol', 'L'], diesel: ['Diesel', 'L'], cng: ['CNG', 'k
 const fillTypes = v => ({ cng: ['cng', 'petrol'], lpg: ['lpg', 'petrol'], hybrid: ['petrol'], phev: ['petrol', 'ev'] })[v.fuel] || [v.fuel];
 const blank = () => ({
   v: 1, vehicles: [], active: '', care: [], log: [], fuel: [], scans: [], customs: [], adapter: null,
+  drive: { places: [], contacts: [], apps: [], sosName: '', sosPhone: '' },
   tiles: ['05', 'VBAT', 'ECON', 'FUEL', '04', '11'],
-  set: { theme: 'dark', text: '', cur: '₹', econ: 'kml', auto: true, autoTrip: true, sound: true, speedMax: 0, coolantMax: 110, awake: true }
+  set: { theme: 'dark', text: '', cur: '₹', econ: 'kml', auto: true, autoTrip: true, sound: true, speedMax: 0, coolantMax: 110, awake: true, voice: false, volume: false, driveStart: false }
 });
 let db = blank();
 let dbBroken = false;
@@ -115,7 +117,7 @@ function syncNative() {
   const v = car(), s = db.set;
   N.configure(JSON.stringify({
     vid: v ? v.id : '', fuel: v ? ({ hybrid: 'petrol', phev: 'petrol' })[v.fuel] || v.fuel : 'petrol', cc: v && v.cc || 1200, cal: v && v.cal || 1,
-    price: v ? lastPrice(v) : 0, coolantMax: s.coolantMax, speedMax: s.speedMax, sound: s.sound, autoTrip: s.autoTrip
+    price: v ? lastPrice(v) : 0, coolantMax: s.coolantMax, speedMax: s.speedMax, sound: s.sound, autoTrip: s.autoTrip, voice: s.voice, volume: s.volume
   }));
   N.customs(JSON.stringify(db.customs));
   watch();
@@ -150,7 +152,10 @@ function draw() {
   $('#nav').innerHTML = TABS.map(([k, n]) => `<button data-a="tab" data-v="${k}" ${tab === k ? 'aria-current="page"' : ''}>${icon(k)}${n}${k === 'care' && lateCount ? `<span class="badge" aria-label="${lateCount} overdue">${lateCount}</span>` : ''}</button>`).join('');
   $('#main').innerHTML = v ? views[tab]() : welcome();
   if (tab === 'live' && v) paint();
+  gpsLive();
 }
+/** GPS speed fills in when there is no adapter, but only while a speed is on screen. */
+function gpsLive() { N.gpsLive(!!$('#drive') || !!$('#hud') || !!car() && tab === 'live' && status.state !== 'ready'); }
 const welcome = () => `<div class="gap2"><h1 style="font-size:2rem">Add your car or bike</h1>
   <p class="soft gap">Its engine size and fuel are used to work out mileage. Everything stays on this phone.</p>
   <div class="gap2"><button class="btn main" style="width:100%" data-a="vehicle">Add vehicle</button></div>
@@ -224,6 +229,7 @@ views.live = () => {
     : status.state !== 'ready' ? `<p class="note" style="margin-bottom:.9rem">${esc(status.message)}</p>` : '';
   return `${banner}<div class="cluster"><div>${dial()}
     <div class="row gap"><button class="btn ${activeTrip ? 'bad' : ''}" data-a="trip" id="tripBtn">${activeTrip ? 'End trip' : 'Start trip'}</button><button class="btn" data-a="timer">Timer</button><button class="btn" data-a="hud">HUD</button></div>
+    <button class="btn main" style="width:100%;margin-top:.6rem" data-a="drive">Drive mode</button>
     <p class="small gap" id="tripLine" style="text-align:center;min-height:1.4em">${tripLine()}</p></div>
     <div><div class="tiles">${db.tiles.map(tileHtml).join('')}</div><div class="gap"><button class="btn" style="width:100%" data-a="editTiles">Choose gauges</button></div></div></div>`;
 };
@@ -244,6 +250,7 @@ function paint() {
     $('.bar b', e).style.width = v == null ? 0 : Math.max(0, Math.min(100, (v - m[2]) / (m[3] - m[2]) * 100)) + '%';
     e.className = 'tile ' + level(k, raw);
   });
+  if ($('#drive')) paintDrive(sp, rpm);
   const h = $('#hudN'); if (h) { h.textContent = sp == null ? '–' : Math.round(sp); $('#hudR').textContent = rpm == null ? '' : fnum(Math.round(rpm / 50) * 50) + ' rpm'; }
 }
 function spark(k) {
@@ -297,10 +304,98 @@ function customPid(c) {
     }
   }));
 }
+const closeHud = () => { $('#hud').remove(); N.immersive(!!$('#drive')); };
 function hud() {
   const d = document.createElement('div'); d.id = 'hud'; d.innerHTML = '<div class="num" id="hudN">–</div><p>km/h</p><p id="hudR"></p>';
-  d.onclick = () => { if (!d.classList.contains('flip')) { d.classList.add('flip'); toast('Mirrored for the windscreen. Tap again to close.'); } else d.remove(); };
-  document.body.append(d); paint(); toast('Tap once to mirror for the windscreen');
+  d.onclick = () => { if (!d.classList.contains('flip')) { d.classList.add('flip'); toast('Mirrored for the windscreen. Tap again to close.'); } else closeHud(); };
+  document.body.append(d); N.immersive(true); paint(); toast('Tap once to mirror for the windscreen');
+}
+// ---- drive mode ------------------------------------------------------------------------------
+const LIMITS = [0, 30, 40, 50, 60, 80, 100, 120];
+const icons = {};
+const appIcon = p => icons[p] || (icons[p] = N.appIcon(p));
+function drive() {
+  let d = $('#drive'); if (!d) { d = document.createElement('div'); d.id = 'drive'; document.body.append(d); }
+  const v = db.drive, big = (a, val, ic, name) => `<button class="dbtn" data-a="${a}" data-v="${esc(val)}">${ic}<span>${esc(name)}</span></button>`;
+  const go = v.places.map((p, i) => big('goTo', i, icon('nav'), p.name)).concat(v.contacts.map((c, i) => big('callTo', i, icon('call'), c.name)),
+    v.apps.map(a => big('openApp', a.pkg, /^data:image\/png;base64,[\w+/=]+$/.test(appIcon(a.pkg)) ? `<img src="${appIcon(a.pkg)}" alt="">` : icon('go'), a.name)));
+  const media = [['prev', 'Previous track'], ['play', 'Play or pause'], ['next', 'Next track']];
+  d.innerHTML = `<div class="dleft"><div class="dtop"><b class="num" id="dClock"></b><span id="dHead"></span></div><div class="dspeed"><div class="num" id="dSpd">–</div><p>km/h</p></div>
+      <button class="dlimit" data-a="limit" id="dLimit"></button><p id="dInfo"></p></div>
+    <div class="dright"><div class="dmusic">${media.map(x => `<button data-a="media" data-v="${x[0]}" aria-label="${x[1]}">${icon(x[0])}</button>`).join('')}<button data-a="vol" data-v="-1" aria-label="Volume down">${icon('minus')}</button><button data-a="vol" data-v="1" aria-label="Volume up">${icon('plus')}</button></div>
+      <div class="dgrid">${go.join('') || '<p class="soft">Add places, people and apps for one-tap access. Do this while parked.</p>'}</div>
+      <div class="dfoot"><button class="btn bad" data-a="sos">SOS</button><button class="btn" data-a="driveEdit">Edit</button><button class="btn" data-a="driveClose">Close</button></div></div>`;
+  N.immersive(true); awake(); gpsLive(); paint();
+}
+function closeDrive() { const d = $('#drive'); if (!d) return; d.remove(); N.immersive(false); awake(); gpsLive(); }
+function paintDrive(sp, rpm) {
+  const lim = db.set.speedMax, over = lim > 0 && sp > lim, cool = live['05'], bits = [];
+  $('#dSpd').textContent = sp == null ? '–' : Math.round(sp);
+  $('#drive').classList.toggle('over', over);
+  $('#dClock').textContent = new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  $('#dHead').textContent = live.HEAD == null ? '' : ['North', 'North-east', 'East', 'South-east', 'South', 'South-west', 'West', 'North-west'][Math.round(live.HEAD / 45) % 8];
+  $('#dLimit').textContent = lim ? `${over ? 'Over limit: ' : 'Limit '}${lim}` : 'Set speed limit';
+  if (status.demo && status.state === 'ready') bits.push('<b class="amber">Demo, not your car</b>');
+  if (rpm != null) bits.push(`${fnum(Math.round(rpm / 50) * 50)} rpm`);
+  if (cool != null) bits.push(`<span class="${{ crit: 'red', warn: 'amber' }[level('05', cool)] || ''}">${Math.round(cool)} °C</span>`);
+  if (live.VBAT != null) bits.push(`${fnum(live.VBAT, 1)} V`);
+  if (activeTrip) bits.push(`${fnum(activeTrip.km, 1)} km trip`);
+  if (sp == null) bits.push(N.hasPerm('loc') ? 'Waiting for GPS' : 'Allow location to see speed');
+  $('#dInfo').innerHTML = bits.join(' &nbsp; ');
+}
+setInterval(() => { if ($('#drive')) paint(); }, 5000);
+function driveEdit() {
+  const v = db.drive; let all = null;
+  const rows = (k, sub) => v[k].length ? `<div class="list">${v[k].map((p, i) => `<div class="item"><span class="t"><b>${esc(p.name)}</b><small>${esc(p[sub])}</small></span><button class="icb" data-del="${k}" data-i="${i}" aria-label="Remove ${esc(p.name)}">${icon('close')}</button></div>`).join('')}</div>` : '';
+  const s = sheet(() => ({
+    title: 'Set up Drive mode',
+    body: `<div class="head" style="margin-top:0"><h2>Places</h2></div>${rows('places', 'address')}<div class="two gap">${F('Name', 'pn', '', { ph: 'Home' })}${F('Address or place', 'pa', '', { ph: 'Kandivali West, Mumbai' })}</div><button class="btn" style="width:100%" data-x="place">Add place</button>
+      <div class="head"><h2>People</h2></div>${rows('contacts', 'phone')}<div class="two gap">${F('Name', 'cn', '')}${F('Phone', 'cp', '', { type: 'tel' })}</div><button class="btn" style="width:100%" data-x="contact">Add person</button>
+      <div class="head"><h2>SOS contact</h2></div><div class="two">${F('Name', 'sosName', v.sosName)}${F('Phone', 'sosPhone', v.sosPhone, { type: 'tel' })}</div><p class="small">SOS prepares a message with your location. You press send yourself, so it is no replacement for calling 112.</p>
+      <div class="head"><h2>Apps</h2></div>${all ? `<div class="list">${all.map(a => `<div class="item" style="padding-block:.1rem">${CHK(esc(a.name), 'app:' + esc(a.pkg), v.apps.some(x => x.pkg === a.pkg))}</div>`).join('')}</div>` : `<p class="small" style="margin-bottom:.6rem">${v.apps.length ? esc(v.apps.map(a => a.name).join(', ')) : 'Maps, music, or anything you use in the car.'}</p><button class="btn" style="width:100%" data-x="apps">Choose apps</button>`}
+      <div class="head"><h2>Head unit or car tablet</h2></div>${CHK('Open Drive mode at start', 'driveStart', db.set.driveStart)}${CHK('Use as home screen', 'home', N.isHome(), 'For a tablet that stays in the car. Android then asks you to confirm.')}`,
+    after: el => {
+      const keep = () => { const o = read(el); v.sosName = o.sosName; v.sosPhone = o.sosPhone; save(); };
+      el.onchange = e => {
+        const n = e.target.name, on = e.target.checked;
+        if (n.startsWith('app:')) {
+          const p = n.slice(4), a = all.find(x => x.pkg === p);
+          if (on && v.apps.length >= 8) { e.target.checked = false; return toast('Up to 8 apps'); }
+          v.apps = v.apps.filter(x => x.pkg !== p); if (on) v.apps.push(a);
+        }
+        if (n === 'driveStart') db.set.driveStart = on;
+        if (n === 'home') N.setHome(on);
+        keep();
+      };
+      el.onclick = e => {
+        const x = e.target.closest('[data-x]'), r = e.target.closest('[data-del]'), o = read(el);
+        if (r) { v[r.dataset.del].splice(+r.dataset.i, 1); keep(); return s.redraw(); }
+        if (!x) return;
+        const k = x.dataset.x;
+        if (k === 'place') { if (!o.pn || !o.pa) return toast('Enter a name and an address'); v.places.push({ name: o.pn, address: o.pa }); }
+        if (k === 'contact') { if (!o.cn || !/^\+?[\d ()-]{3,20}$/.test(o.cp)) return toast('Enter a name and a phone number'); v.contacts.push({ name: o.cn, phone: o.cp }); }
+        if (k === 'apps') all = JSON.parse(N.apps() || '[]').sort((a, b) => a.name.localeCompare(b.name));
+        keep(); s.redraw();
+      };
+    }
+  }), () => { if ($('#drive')) drive(); });
+}
+function sos() {
+  const v = db.drive, who = esc(v.sosName || v.sosPhone);
+  sheet(() => {
+    const f = JSON.parse(N.fix() || '{}'), here = f.lat != null;
+    return {
+      title: 'Emergency',
+      body: `<button class="btn sosb" data-x="112">Call 112</button>${v.sosPhone ? `<button class="btn sosb" data-x="call">Call ${who}</button><button class="btn sosb" data-x="sms">Message ${who} my location</button>` : '<p class="soft gap">Add an SOS contact under Edit to message them your location.</p>'}
+        <p class="gap2" style="font-size:1.15rem">${here ? `You are at<br><b class="num" style="font-size:1.7rem">${f.lat.toFixed(5)}, ${f.lon.toFixed(5)}</b>` : 'Location is not available yet.'}</p><p class="small gap">Your phone opens the call or message ready to go. You press call or send.</p>`,
+      after: el => el.onclick = e => {
+        const b = e.target.closest('[data-x]'); if (!b) return; const k = b.dataset.x;
+        if (k === '112') N.dial('112');
+        if (k === 'call') N.dial(v.sosPhone);
+        if (k === 'sms') N.sms(v.sosPhone, 'I need help.' + (here ? ` My location: https://maps.google.com/?q=${f.lat.toFixed(6)},${f.lon.toFixed(6)}` : '') + (car().plate ? ` Vehicle: ${car().plate}` : ''));
+      }
+    };
+  });
 }
 // 0-100 timer: interpolates between speed samples, since OBD speed only moves in 1 km/h steps.
 let run = null;
@@ -671,18 +766,18 @@ function settings() {
   sheet(() => ({
     title: 'Settings',
     body: `<div class="head" style="margin-top:0"><h2>Display</h2></div><div class="two">${F('Theme', 'theme', s.theme, { opts: [['dark', 'Dark'], ['light', 'Light'], ['auto', 'Same as phone']] })}${F('Text size', 'text', s.text, { opts: [['', 'Normal'], ['big', 'Large'], ['huge', 'Extra large']] })}${F('Economy', 'econ', s.econ, { opts: [['kml', 'km per litre'], ['l100', 'Litres per 100 km']] })}${F('Currency sign', 'cur', s.cur)}</div>${CHK('Keep the screen on while connected', 'awake', s.awake)}
-      <div class="head"><h2>Driving</h2></div>${CHK('Connect when the app opens', 'auto', s.auto)}${CHK('Record trips automatically', 'autoTrip', s.autoTrip, 'While the adapter is connected and the engine runs')}${CHK('Sound for warnings', 'sound', s.sound)}
+      <div class="head"><h2>Driving</h2></div>${CHK('Connect when the app opens', 'auto', s.auto)}${CHK('Record trips automatically', 'autoTrip', s.autoTrip, 'While the adapter is connected and the engine runs')}${CHK('Sound for warnings', 'sound', s.sound)}${CHK('Speak warnings aloud', 'voice', s.voice)}${CHK('Louder music at speed', 'volume', s.volume, 'Raises the volume a little above 50, 80 and 110 km/h, and back down after')}
       <div class="two gap">${F('Coolant warning (°C)', 'coolantMax', s.coolantMax, { type: 'number' })}${F('Speed warning (km/h)', 'speedMax', s.speedMax || '', { type: 'number', ph: 'Off' })}</div>
       ${db.customs.length ? `<div class="head"><h2>Custom sensors</h2></div><div class="list">${db.customs.map(c => `<button class="item" data-a="customEdit" data-v="${c.id}"><span class="t"><b>${esc(c.name)}</b><small>${esc(c.cmd)}</small></span>${icon('go')}</button>`).join('')}</div>` : ''}
       <div class="head"><h2>Your data</h2></div><div class="list"><button class="item" data-a="backup"><span class="t"><b>Save a backup</b><small>One file with everything except trip routes</small></span>${icon('go')}</button><button class="item" data-a="importBackup"><span class="t"><b>Restore a backup</b></span>${icon('go')}</button><button class="item" data-a="importCsv"><span class="t"><b>Import fill-ups from a CSV file</b><small>From Fuelio, Drivvo, Fuelly or a spreadsheet</small></span>${icon('go')}</button></div>
-      <p class="small gap2">GaadiPulse 1.0.1. No account, no ads, no tracking. Your data stays on this phone. Fuel use from the adapter is an estimate.</p>`,
+      <p class="small gap2">GaadiPulse 1.1. No account, no ads, no tracking. Your data stays on this phone. Fuel use from the adapter is an estimate.</p>`,
     after: el => el.onchange = () => {
       const o = read(el); Object.assign(s, o, { coolantMax: num(o.coolantMax) || 110, speedMax: num(o.speedMax) || 0, cur: o.cur || '₹' });
       save(); theme(); syncNative(); awake();
     }
   }), draw);
 }
-const awake = () => N.keepAwake(!!db.set.awake && status.state === 'ready');
+const awake = () => N.keepAwake(!!$('#drive') || !!db.set.awake && status.state === 'ready');
 let importFor = null;
 const csvCell = x => { x = String(x == null ? '' : x); if (/^[=+\-@\t]/.test(x) && isNaN(x)) x = "'" + x; return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
 const csv = rows => rows.map(r => r.map(csvCell).join(',')).join('\r\n');
@@ -742,6 +837,9 @@ const act = {
   tab: v => { tab = v; draw(); $('#main').scrollTop = 0; }, back: () => closeSheet(), garage: () => car() ? garage() : vehicleForm(), settings, adapter: adapterSheet,
   adapterGo: () => db.adapter ? withBt(() => connect(db.adapter), db.adapter.type === 'wifi') : adapterSheet(), demo: () => connect({ type: 'demo', name: 'Demo car' }),
   vehicle: vehicleForm, pick: v => { db.active = v; scan = null; closeAll(); commit(); },
+  drive: () => { if (N.hasPerm('loc')) return drive(); permWait = ['loc', drive, drive]; N.askPerm('loc'); }, driveClose: closeDrive, driveEdit, sos,
+  media: v => N.media(v), vol: v => N.volume(+v), goTo: i => N.navigate(db.drive.places[i].address), callTo: i => N.dial(db.drive.contacts[i].phone), openApp: p => N.launchApp(p),
+  limit: () => { db.set.speedMax = LIMITS.find(x => x > db.set.speedMax) || 0; save(); syncNative(); paint(); },
   tile: tileSheet, editTiles, customPid: () => customPid(), customEdit: v => customPid(db.customs.find(c => c.id === v)), hud, timer,
   trip: () => {
     if (activeTrip) return ask('End this trip?', `${fnum(activeTrip.km, 1)} km so far. Trips under 0.1 km are not kept.`, 'End trip', () => { N.tripStop(); activeTrip = null; draw(); });
@@ -779,7 +877,7 @@ const on = {
     live = d.v;
     for (const k in d.v) { const h = hist[k] || (hist[k] = []); if (!h.length || d.t - h[h.length - 1][0] >= 450) { h.push([d.t, d.v[k]]); if (h.length > 270) h.shift(); } }
     timerSample(d.t, d.v['0D']);
-    if (tab === 'live' || $('#hud')) paint();
+    if (tab === 'live' || $('#hud') || $('#drive')) paint();
   },
   trip(d) {
     const was = !!activeTrip; activeTrip = d.id ? d : null;
@@ -791,7 +889,7 @@ const on = {
   device(d) { found.push(d); if (adapterS) adapterS.redraw(); }, scanDone() { scanning = false; if (adapterS) adapterS.redraw(); },
   perm(d) {
     const w = permWait; if (!w || w[0] !== d.kind) return; permWait = null;
-    if (d.granted) w[1](); else toast(d.kind === 'loc' ? 'Location is needed to record a trip without the adapter' : 'Allow Bluetooth in Android settings to use the adapter');
+    if (d.granted) w[1](); else if (w[2]) w[2](); else toast(d.kind === 'loc' ? 'Location is needed to record a trip without the adapter' : 'Allow Bluetooth in Android settings to use the adapter');
   },
   alert(d) { alarm(d.text); }, toast(d) { toast(d.text); }, file(d) { onFile(d.text); }
 };
@@ -799,8 +897,9 @@ window.App = {
   on(t, d) { if (on[t]) on[t](d); },
   back() {
     if (askBox) { askBox.remove(); askBox = null; return true; }
-    if ($('#hud')) { $('#hud').remove(); return true; }
+    if ($('#hud')) { closeHud(); return true; }
     if (sheets.length) { closeSheet(); return true; }
+    if ($('#drive')) { closeDrive(); return true; }
     if (tab !== 'live') { act.tab('live'); return true; }
     return false;
   }
@@ -808,4 +907,5 @@ window.App = {
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', theme);
 theme(); draw(); syncNative(); syncReminders();
 N.ready();
+if (db.set.driveStart && car()) drive();
 if (dbBroken) toast('Saved data could not be read. A copy was kept; restore a backup if you have one.');

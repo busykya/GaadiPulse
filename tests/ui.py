@@ -4,7 +4,7 @@ from playwright.sync_api import sync_playwright
 out = pathlib.Path(sys.argv[1]); out.mkdir(exist_ok=True)
 root = pathlib.Path(__file__).resolve().parent.parent / 'app/src/main/assets/index.html'
 MOCK = '''(()=>{const c=(m,a)=>{const x=new XMLHttpRequest();x.open('POST','http://127.0.0.1:8099/call',false);x.send(JSON.stringify([m,a]));return x.responseText};
-const T={hasPerm:()=>true,save:(...a)=>c('save',a)==='true'};
+const T={hasPerm:()=>true,isHome:()=>false,appIcon:()=>'',fix:()=>'{"lat":19.2047,"lon":72.8397}',apps:()=>'[{"pkg":"com.maps","name":"Maps"},{"pkg":"com.music","name":"Music"}]',save:(...a)=>c('save',a)==='true'};
 window.Native=new Proxy({},{get:(_,m)=>T[m]||((...a)=>c(m,a))});
 (async()=>{for(;;){try{const r=await(await fetch('http://127.0.0.1:8099/events')).json();for(const e of r)window.App&&App.on(e[0],e[1])}catch(e){await new Promise(r=>setTimeout(r,300))}}})()})()'''
 bad = 0
@@ -56,6 +56,20 @@ with sync_playwright() as p:
     A('tab', 'trips'); A('trip'); g.click('.ask [data-y]'); g.wait_for_timeout(900); shot('18-trips'); check('trip saved', g.locator('[data-a=tripOpen]').count() == 1, '')
     check('ended trip does not restart', g.locator('text=End trip').count() == 0, '')
     A('tripOpen'); g.wait_for_timeout(200); shot('19-trip'); g.evaluate('App.back()')
+    # drive mode
+    last = lambda m: json.loads(g.evaluate(f"Native.load('last_{m}')") or '[]')
+    A('tab', 'live'); A('drive'); g.wait_for_timeout(400); shot('30-drive-empty'); check('drive mode marks the demo', 'Demo, not your car' in g.inner_text('#dInfo'), '')
+    A('driveEdit')
+    for n, a in [('Home', 'Kandivali West, Mumbai'), ('Office', 'Andheri East, Mumbai')]: g.fill('[name=pn]', n); g.fill('[name=pa]', a); g.click('[data-x=place]')
+    g.fill('[name=cn]', 'Asha'); g.fill('[name=cp]', 'abc'); g.click('[data-x=contact]'); check('bad phone number refused', g.evaluate('db.drive.contacts.length') == 0)
+    g.fill('[name=cp]', '+91 98200 00000'); g.click('[data-x=contact]'); g.fill('[name=sosName]', 'Asha'); g.fill('[name=sosPhone]', '+919820000000'); g.click('[data-x=apps]'); g.click('[name="app:com.maps"]'); g.click('[name="app:com.music"]'); shot('31-drive-edit')
+    g.evaluate('App.back()'); g.wait_for_timeout(200); check('edits kept', g.evaluate('db.drive.sosPhone') == '+919820000000' and g.locator('#drive .dbtn').count() == 5, g.locator('#drive .dbtn').count())
+    A('goTo', '1'); check('navigate', last('navigate') == ['Andheri East, Mumbai']); A('callTo', '0'); check('call', last('dial') == ['+91 98200 00000']); A('media', 'next'); check('music key', last('media') == ['next']); A('openApp', 'com.maps'); check('app opens', last('launchApp') == ['com.maps'])
+    for _ in range(2): A('limit')
+    g.evaluate("App.on('live',{t:Date.now(),v:{'0D':72,'0C':2300,'05':90,VBAT:14.1}})"); check('over limit shown', 'Over limit: 40' in g.inner_text('#dLimit'), g.inner_text('#dLimit')); shot('32-drive')
+    g.set_viewport_size({'width': 860, 'height': 400}); g.wait_for_timeout(300); shot('33-drive-land'); check('drive fits sideways', g.evaluate("(e=>e.scrollHeight<=innerHeight&&e.scrollWidth<=innerWidth)(document.querySelector('#drive'))")); g.set_viewport_size({'width': 400, 'height': 860})
+    A('sos'); g.wait_for_timeout(200); shot('34-sos'); g.click('[data-x=sms]'); check('sos message has location', '19.204700,72.839700' in last('sms')[1], last('sms')); g.evaluate('App.back()'); g.evaluate('App.back()'); check('back leaves drive mode', g.locator('#drive').count() == 0); g.evaluate('db.set.speedMax=0;commit()')
+    A('disconnect') if False else g.evaluate('Native.disconnect()'); g.wait_for_timeout(500); g.evaluate("App.on('live',{t:Date.now(),v:{GPS:41,HEAD:92}})"); check('GPS speed without adapter', g.text_content('#spd') == '41', g.text_content('#spd')); act = g.evaluate("act.drive();document.querySelector('#dHead').textContent"); check('direction', act == 'East', act); g.evaluate('App.back()'); A('demo'); g.wait_for_timeout(1500)
     # adapter, settings, light theme, big text, landscape
     A('adapter'); g.wait_for_timeout(200); shot('20-adapter'); g.click('[data-x=off]'); g.wait_for_timeout(300); g.evaluate('App.back()')
     A('settings'); shot('21-settings'); g.select_option('[name=theme]', 'light'); g.evaluate('App.back()'); A('tab', 'care'); shot('22-care-light'); A('tab', 'live'); A('demo'); g.wait_for_timeout(5000); shot('23-live-light')

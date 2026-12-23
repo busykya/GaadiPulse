@@ -71,6 +71,22 @@ h2{font-size:1.3rem}h3{font-size:1.1rem}
 .seg button{flex:1;text-align:center;min-height:2.6rem;border-radius:.45rem;font-weight:600}
 .seg button[aria-pressed=true]{background:var(--panel)}
 .chart{display:block;width:100%;height:auto}.chart text{font:600 11px B;fill:var(--soft)}
+/* drive mode: readable at arm's length, large targets */
+#drive{position:fixed;inset:0;z-index:4;background:var(--bg);display:grid;grid-template-rows:auto 1fr;padding:.8rem 1rem;gap:.8rem}
+.dleft{text-align:center;display:flex;flex-direction:column;align-items:center;min-height:0}
+.dtop{display:flex;justify-content:space-between;align-items:baseline;width:100%;font-size:1.15rem;color:var(--soft)}#dClock{font-size:1.9rem;color:var(--ink)}
+.dspeed .num{font-size:min(42vw,11rem)}.dspeed p{font:700 1.3rem C;color:var(--soft)}
+.dlimit{min-height:3.2rem;padding:0 1.4rem;margin:.6rem 0;border:2px solid var(--line);border-radius:99px;font:700 1.25rem C}
+.over .dspeed .num{color:var(--red)}.over .dlimit{background:#B3180E;border-color:#B3180E;color:#FFF}
+#dInfo{font:600 1.15rem/1.5 C;min-height:1.7rem}
+.dright{display:flex;flex-direction:column;gap:.8rem;min-height:0}
+.dmusic{display:grid;grid-template-columns:repeat(5,1fr);gap:.5rem}.dmusic button{min-height:4.2rem;display:grid;place-items:center;background:var(--panel);border-radius:.8rem}.dmusic .ic{width:2rem;height:2rem}
+.dgrid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(6.6rem,1fr));grid-auto-rows:min-content;gap:.6rem}.dgrid>p{grid-column:1/-1;text-align:center;padding:1rem}
+.dbtn{min-height:5.8rem;min-width:0;background:var(--panel);border-radius:.9rem;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.45rem;padding:.5rem;font-weight:600;text-align:center}
+.dbtn .ic{width:2.2rem;height:2.2rem;color:var(--blue)}.dbtn img{width:2.7rem;height:2.7rem}.dbtn span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dfoot{display:flex;gap:.6rem}.dfoot .btn{flex:1;min-height:3.6rem}.sosb{width:100%;min-height:4.5rem;font-size:1.3rem;margin-top:.8rem}
+@media (orientation:landscape){#drive{grid-template:1fr/1fr 1.15fr;gap:1.2rem}.dspeed .num{font-size:min(24vw,42vh)}.dleft{justify-content:space-between}}
+@media print{#drive,#hud{display:none!important}}
 /* sheets */
 .sheet{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;z-index:5;animation:up .18s ease-out}
 @keyframes up{from{transform:translateY(24px);opacity:0}}
