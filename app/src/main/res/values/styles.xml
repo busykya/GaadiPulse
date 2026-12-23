@@ -5,4 +5,5 @@
         <item name="android:windowBackground">@color/ink</item>
         <item name="android:colorBackground">@color/ink</item>
     </style>
+    <color name="icon_bg">#0F4C9E</color>
 </resources>

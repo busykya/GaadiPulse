@@ -349,16 +349,7 @@ function hud() {
 }
 // ---- drive mode ------------------------------------------------------------------------------
 const LIMITS = [0, 30, 40, 50, 60, 80, 100, 120];
-let locked = false, song = '';
-/** Song and album art, if the user has allowed it. The picture is only fetched when the song changes. */
-function nowPlaying() {
-  const e = $('#dSong'); if (!e) return;
-  const p = JSON.parse(N.nowPlaying() || '{}'); e.hidden = !p.title;
-  if (!p.title || song === p.title + p.artist) return;
-  song = p.title + p.artist; const art = N.albumArt();
-  e.innerHTML = `${/^data:image\/jpeg;base64,[\w+/=]+$/.test(art) ? `<img src="${art}" alt="">` : ''}<div data-raw><b>${esc(p.title)}</b><span>${esc(p.artist)}</span></div>`;
-}
-setInterval(nowPlaying, 2000);
+let locked = false;
 const icons = {};
 const appIcon = p => icons[p] || (icons[p] = N.appIcon(p));
 function drive() {
@@ -369,11 +360,10 @@ function drive() {
   const media = [['prev', 'Previous track'], ['play', 'Play or pause'], ['next', 'Next track']];
   d.innerHTML = `<div class="dleft"><div class="dtop"><b class="num" id="dClock"></b><span id="dHead"></span></div><div class="dspeed"><div class="num" id="dSpd">–</div><p>km/h</p></div>
       <button class="dlimit" data-a="limit" id="dLimit"></button><p id="dInfo"></p></div>
-    <div class="dright"><div id="dSong" class="dsong" hidden></div><div class="dmusic">${media.map(x => `<button data-a="media" data-v="${x[0]}" aria-label="${x[1]}">${icon(x[0])}</button>`).join('')}<button data-a="vol" data-v="-1" aria-label="Volume down">${icon('minus')}</button><button data-a="vol" data-v="1" aria-label="Volume up">${icon('plus')}</button></div>
+    <div class="dright"><div class="dmusic">${media.map(x => `<button data-a="media" data-v="${x[0]}" aria-label="${x[1]}">${icon(x[0])}</button>`).join('')}<button data-a="vol" data-v="-1" aria-label="Volume down">${icon('minus')}</button><button data-a="vol" data-v="1" aria-label="Volume up">${icon('plus')}</button></div>
       <div class="dgrid">${go.join('')}${v.places.length + v.contacts.length + v.apps.length ? '' : '<p class="soft">Tap Edit to add places, people and apps for one-tap access. Do this while parked.</p>'}</div>
       <div class="dfoot"><button class="btn bad" data-a="sos">SOS</button>${locked ? '<button class="btn" id="dUnlock">Hold to unlock</button>' : '<button class="btn" data-a="driveLock">Lock</button><button class="btn" data-a="driveEdit">Edit</button><button class="btn" data-a="driveClose">Close</button>'}</div></div>`;
   const u = $('#dUnlock'); if (u) { let h; const stop = () => { clearTimeout(h); u.classList.remove('hold'); }; u.onpointerdown = () => { u.classList.add('hold'); h = setTimeout(() => { locked = false; drive(); }, 900); }; u.onpointerup = u.onpointerleave = u.onpointercancel = stop; u.oncontextmenu = e => e.preventDefault(); }
-  song = ''; nowPlaying();
   N.immersive(true); awake(); gpsLive(); paint();
 }
 /** Video apps open only when the vehicle is standing still. */
@@ -411,7 +401,6 @@ function driveEdit() {
       <div class="head"><h2>People</h2></div>${rows('contacts', 'phone')}<div class="two gap">${F('Name', 'cn', '')}${F('Phone', 'cp', '', { type: 'tel' })}</div><button class="btn" style="width:100%" data-x="contact">Add person</button>
       <div class="head"><h2>SOS contact</h2></div><div class="two">${F('Name', 'sosName', v.sosName)}${F('Phone', 'sosPhone', v.sosPhone, { type: 'tel' })}</div><p class="small">SOS prepares a message with your location. You press send yourself, so it is no replacement for calling 112.</p>
       <div class="head"><h2>Apps</h2></div>${all ? `<div class="list">${all.map(a => `<div class="item" style="padding-block:.1rem">${CHK(esc(a.name), 'app:' + esc(a.pkg), v.apps.some(x => x.pkg === a.pkg))}</div>`).join('')}</div>` : `<p class="small" style="margin-bottom:.6rem">${v.apps.length ? esc(v.apps.map(a => a.name).join(', ')) : 'Maps, music, or anything you use in the car.'}</p><button class="btn" style="width:100%" data-x="apps">Choose apps</button>`}
-      <div class="head"><h2>Music</h2></div>${N.canSeeMusic() ? '<p class="small green">Song and album art are on.</p>' : '<p class="small" style="margin-bottom:.6rem">To show the song and album art, Android asks you to give GaadiPulse notification access. The app uses it only for the music player and does not read your notifications. If the switch is greyed out, open App info for GaadiPulse, tap the menu, and choose Allow restricted settings.</p><button class="btn" style="width:100%" data-x="music">Show song and album art</button>'}
       <div class="head"><h2>Head unit or car tablet</h2></div>${CHK('Show my speed over Maps', 'bubble', db.set.bubble && N.canOverlay(), 'A small floating speed while another app is open. Android asks you to allow display over other apps.')}${CHK('Open Drive mode at start', 'driveStart', db.set.driveStart)}${CHK('Use as home screen', 'home', N.isHome(), 'For a tablet that stays in the car. Android then asks you to confirm.')}`,
     after: el => {
       const keep = () => { const o = read(el); v.sosName = o.sosName; v.sosPhone = o.sosPhone; save(); };
@@ -434,7 +423,6 @@ function driveEdit() {
         const k = x.dataset.x;
         if (k === 'place') { if (!o.pn || !o.pa) return toast('Enter a name and an address'); v.places.push({ name: o.pn, address: o.pa }); }
         if (k === 'contact') { if (!o.cn || !/^\+?[\d ()-]{3,20}$/.test(o.cp)) return toast('Enter a name and a phone number'); v.contacts.push({ name: o.cn, phone: o.cp }); }
-        if (k === 'music') return N.askMusic();
         if (k === 'apps') all = JSON.parse(N.apps() || '[]').sort((a, b) => a.name.localeCompare(b.name));
         keep(); s.redraw();
       };
@@ -940,7 +928,7 @@ function settings() {
       <div class="two gap">${F('Coolant warning (°C)', 'coolantMax', s.coolantMax, { type: 'number' })}${F('Speed warning (km/h)', 'speedMax', s.speedMax || '', { type: 'number', ph: 'Off' })}</div>
       ${db.customs.length ? `<div class="head"><h2>Custom sensors</h2></div><div class="list">${db.customs.map(c => `<button class="item" data-a="customEdit" data-v="${c.id}"><span class="t"><b>${esc(c.name)}</b><small>${esc(c.cmd)}</small></span>${icon('go')}</button>`).join('')}</div>` : ''}
       <div class="head"><h2>Your data</h2></div><div class="list"><button class="item" data-a="backup"><span class="t"><b>Save a backup</b><small>One file with everything except trip routes and paper photos</small></span>${icon('go')}</button><button class="item" data-a="importBackup"><span class="t"><b>Restore a backup</b></span>${icon('go')}</button><button class="item" data-a="importCsv"><span class="t"><b>Import fill-ups from a CSV file</b><small>From Fuelio, Drivvo, Fuelly or a spreadsheet</small></span>${icon('go')}</button></div>
-      <p class="small gap2">GaadiPulse 1.4. No account, no ads, no tracking. Your data stays on this phone. Fuel use from the adapter is an estimate.</p>`,
+      <p class="small gap2">GaadiPulse 1.4.1. No account, no ads, no tracking. Your data stays on this phone. Fuel use from the adapter is an estimate.</p>`,
     after: el => el.onchange = () => {
       const o = read(el); const lang = s.lang; Object.assign(s, o, { volume: +o.volume, boost: +o.boost, coolantMax: num(o.coolantMax) || 110, speedMax: num(o.speedMax) || 0, cur: o.cur || '₹' });
       save(); theme(); syncNative(); awake();

@@ -16,7 +16,7 @@ Built with Indian drivers in mind: ₹, km/L, CNG + petrol cars, PUC, insurance 
 
 *Screens show the built-in demo car and sample data.*
 
-> **Status: version 1.4, early release.** The adapter engine is tested against a demo car and an independent ELM327 emulator. It has not yet been proven on real phones, adapters and cars. Reports are welcome in [Issues](../../issues).
+> **Status: version 1.4.1, early release.** The adapter engine is tested against a demo car and an independent ELM327 emulator. It has not yet been proven on real phones, adapters and cars. Reports are welcome in [Issues](../../issues).
 
 ## What it offers
 
@@ -30,7 +30,6 @@ One uncluttered screen with large buttons for a phone mount, tablet or Android h
 - Big speed from the car, or from the phone's GPS when no adapter is connected, with direction and clock.
 - Tap to set a speed limit. The screen turns red and warns you above it, aloud if you like.
 - Music keys and volume for whichever player you use, and music that gets louder with speed: off, low, medium or high.
-- Current song and album art, if you allow it.
 - Assistant button for the voice assistant your phone uses, such as Gemini.
 - Live traffic and turn-by-turn directions in Google Maps, with your speed floating on top if you allow it.
 - YouTube and other video apps open only when the vehicle is standing still.
@@ -112,7 +111,7 @@ For a Wi-Fi adapter, join its Wi-Fi network first, then use **Connect over Wi-Fi
 - Set the phone up before you drive, and do not operate it while driving.
 
 ## Privacy
-There is no account, tracking or server. The network permission is used only to reach a Wi-Fi adapter. Location is used for trips, GPS speed and the SOS message. The list of installed apps is read only to let you choose shortcuts, and never leaves the phone. Showing the current song needs Android's notification access, which is off unless you turn it on; the app uses it only for the music player and does not read notifications. The floating speed needs permission to display over other apps, also off unless you turn it on. Maps, the assistant, video and AI apps are separate apps with their own privacy terms. Backups are files you save yourself, and Android's own backup may include app data if you have it switched on.
+There is no account, tracking or server. The network permission is used only to reach a Wi-Fi adapter. Location is used for trips, GPS speed and the SOS message. The list of installed apps is read only to let you choose shortcuts, and never leaves the phone. The app never asks for access to your messages, notifications or screen content. The floating speed needs permission to display over other apps, also off unless you turn it on. Maps, the assistant, video and AI apps are separate apps with their own privacy terms. Backups are files you save yourself, and Android's own backup may include app data if you have it switched on.
 
 ## What to expect in future
 These are plans, not promises, and the order may change with feedback.

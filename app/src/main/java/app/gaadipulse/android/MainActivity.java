@@ -404,17 +404,6 @@ public class MainActivity extends Activity implements Hub.Ui {
                 @Override public void run() { launchSafe(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); }
             });
         }
-        @JavascriptInterface public String nowPlaying() { return MusicAccess.song(MainActivity.this); }
-        @JavascriptInterface public String albumArt() {
-            byte[] b = MusicAccess.art(MainActivity.this);
-            return b == null ? "" : "data:image/jpeg;base64," + Base64.encodeToString(b, Base64.NO_WRAP);
-        }
-        @JavascriptInterface public boolean canSeeMusic() { return MusicAccess.allowed(MainActivity.this); }
-        @JavascriptInterface public void askMusic() {
-            runOnUiThread(new Runnable() {
-                @Override public void run() { launchSafe(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); }
-            });
-        }
         /** Google Maps with its live traffic layer, centred here when the position is known. */
         @JavascriptInterface public void traffic() {
             JSONObject f = hub.fix();

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1 (December 2026)
+- Fixed: Google Play Protect blocked installation. The song and album art display needed notification access, so it has been removed. Music buttons still work.
+- New app icon files that load on more phones.
+
 ## 1.4 (December 2026)
 - Drive mode redesigned with bolder shapes and a speed card that turns red over the limit.
 - Assistant, YouTube (parked only) and Sound buttons.
