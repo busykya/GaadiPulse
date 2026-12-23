@@ -109,7 +109,7 @@ public class MainActivity extends Activity implements Hub.Ui {
     }
 
     private void permResult(String kind) {
-        if (kind.equals("loc") && granted("loc") && hub.trip.active) hub.ensureService();
+        if (kind.equals("loc") && granted("loc") && hub.busy()) hub.ensureService();   // re-declares the service with location
         try { emit("perm", new JSONObject().put("kind", kind).put("granted", granted(kind))); } catch (JSONException ignored) { }
     }
 

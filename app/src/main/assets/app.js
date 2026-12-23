@@ -675,7 +675,7 @@ function settings() {
       <div class="two gap">${F('Coolant warning (°C)', 'coolantMax', s.coolantMax, { type: 'number' })}${F('Speed warning (km/h)', 'speedMax', s.speedMax || '', { type: 'number', ph: 'Off' })}</div>
       ${db.customs.length ? `<div class="head"><h2>Custom sensors</h2></div><div class="list">${db.customs.map(c => `<button class="item" data-a="customEdit" data-v="${c.id}"><span class="t"><b>${esc(c.name)}</b><small>${esc(c.cmd)}</small></span>${icon('go')}</button>`).join('')}</div>` : ''}
       <div class="head"><h2>Your data</h2></div><div class="list"><button class="item" data-a="backup"><span class="t"><b>Save a backup</b><small>One file with everything except trip routes</small></span>${icon('go')}</button><button class="item" data-a="importBackup"><span class="t"><b>Restore a backup</b></span>${icon('go')}</button><button class="item" data-a="importCsv"><span class="t"><b>Import fill-ups from a CSV file</b><small>From Fuelio, Drivvo, Fuelly or a spreadsheet</small></span>${icon('go')}</button></div>
-      <p class="small gap2">GaadiPulse 1.0. No account, no ads, no tracking. Your data stays on this phone. Fuel use from the adapter is an estimate.</p>`,
+      <p class="small gap2">GaadiPulse 1.0.1. No account, no ads, no tracking. Your data stays on this phone. Fuel use from the adapter is an estimate.</p>`,
     after: el => el.onchange = () => {
       const o = read(el); Object.assign(s, o, { coolantMax: num(o.coolantMax) || 110, speedMax: num(o.speedMax) || 0, cur: o.cur || '₹' });
       save(); theme(); syncNative(); awake();

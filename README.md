@@ -14,7 +14,7 @@ Built with Indian drivers in mind: ₹, km/L, CNG + petrol cars, PUC, insurance 
 
 *Screens show the built-in demo car and sample data.*
 
-> **Status: version 1.0, early release.** The adapter engine is tested against a demo car and an independent ELM327 emulator. It has not yet been proven on real phones, adapters and cars. Reports are welcome in [Issues](../../issues).
+> **Status: version 1.0.1, early release.** The adapter engine is tested against a demo car and an independent ELM327 emulator. It has not yet been proven on real phones, adapters and cars. Reports are welcome in [Issues](../../issues).
 
 ## What it offers
 

@@ -17,7 +17,7 @@ public class Elm327 {
     public String version = "ELM327";
     /** 1..5 are legacy buses; 6 and up are CAN. 0 = not known yet. */
     public int protocol;
-    private int timeouts;
+    private int timeouts, silentTries;
     private String header = "";
 
     public Elm327(Transport io) { this.io = io; }
@@ -84,7 +84,9 @@ public class Elm327 {
         header = "";
         at("ATSP0");
         if (tryBus(12000)) return;
-        // Some clones cannot auto-detect; walk the common protocols by hand.
+        // Some clones cannot auto-detect, so walk the common protocols by hand. That is slow, and the usual
+        // reason for silence is the ignition, so do it every other time and never once the car is known.
+        if (protocol != 0 || ++silentTries % 2 != 0) throw new NoData("Vehicle not responding");
         int[] order = {6, 8, 7, 9, 5, 4, 3};
         for (int p : order) {
             if (!at("ATSP" + p).contains("OK")) continue;

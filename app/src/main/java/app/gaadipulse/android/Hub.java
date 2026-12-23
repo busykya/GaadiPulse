@@ -319,6 +319,8 @@ final class Hub implements TripRecorder.Sink, LocationListener {
         }
     };
 
+    boolean busy() { return session != null || trip.active; }
+
     void ensureService() {
         main.post(new Runnable() {
             @Override public void run() {

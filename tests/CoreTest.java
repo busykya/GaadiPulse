@@ -61,6 +61,21 @@ public class CoreTest {
         h = Elm327.parseHeaders(Arrays.asList("87F11043013300000000 9C".replace(" ", "")), false, false);
         check("KWP codes (no count byte)", Diagnostics.codes(h.get("10").get(0), 3, false).equals(Arrays.asList("P0133")), h.keySet());
         check("SEARCHING text ignored", Elm327.parsePlain(Arrays.asList("SEARCHING...", "41 00 BE 3E B8 13")).size() == 1, "");
+        for (final boolean clone : new boolean[]{false, true}) {
+            final long t0 = System.currentTimeMillis(); final int[] n = {0}; final boolean[] manual = {false};
+            Transport io = new QueueTransport() {
+                public void open() { } public void close() { }
+                public void write(byte[] d) {
+                    String c = new String(d).trim(); n[0]++;
+                    if (c.startsWith("ATSP")) manual[0] = c.equals("ATSP6");
+                    boolean on = clone ? manual[0] : System.currentTimeMillis() - t0 > 1500;
+                    feed(((c.equals("0100") ? on ? "4100BE3EB813" : "UNABLE TO CONNECT" : c.equals("ATDPN") ? "A6" : c.equals("ATZ") ? "ELM327 v1.5" : "OK") + "\r\r>").getBytes());
+                }
+            };
+            Elm327 e = new Elm327(io); e.init(); int tries = 0;
+            while (e.protocol == 0 && tries < 20) { tries++; try { e.connectVehicle(); } catch (Elm327.NoData x) { Thread.sleep(200); } }
+            check(clone ? "adapter without auto-detect connects" : "late ignition detected", e.protocol == 6 && (!clone || tries == 2), tries + " tries");
+        }
         TripRecorder[] t = new TripRecorder[1]; final JSONObject[] out = new JSONObject[1]; final JSONArray[] pts = new JSONArray[1];
         t[0] = new TripRecorder((s, p) -> { out[0] = s; pts[0] = p; });
         long ms = 1700000000000L;
