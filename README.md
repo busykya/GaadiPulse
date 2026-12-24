@@ -1,4 +1,7 @@
-# GaadiPulse
+# GaadiPulse: Free ELM327 OBD2 Car Scanner App for Android, Made for India
+
+**[Website](https://busykya.github.io/GaadiPulse/)** · [Install](#get-started) · [FAQ](#faq)
+
 
 **Your car's dashboard, mechanic's scanner and service diary in one Android app.** Plug an ELM327 OBD-II adapter into your car, connect your phone, and see what the engine is doing, why the warning lamp is on, what each trip cost and which service is due next.
 
@@ -154,3 +157,17 @@ Have a request? Open an [issue](../../issues) with your car, phone and adapter n
 
 ## Credits
 Barlow typeface, under the [SIL Open Font License](app/src/main/assets/fonts/OFL.txt). ELM327 is a trademark of its owner. This project is independent and not affiliated with any adapter or vehicle maker.
+
+## FAQ
+
+**Which adapter do I need?**
+An ELM327-compatible OBD-II adapter with Bluetooth, Bluetooth LE or Wi-Fi. Many features also work without one.
+
+**Will it work with my car?**
+Most cars sold in India from about 2010 support OBD-II; earlier ones vary. Bikes need a 6-pin to OBD-II cable. The app is an early release and has not been proven on real cars yet.
+
+**Is GaadiPulse on Google Play?**
+Not yet. Download the APK from GitHub. It needs Android 8.0 or newer.
+
+**Does it send my data anywhere?**
+There is no account, tracking or server. Your data stays on your phone, apart from any Android backup you have switched on.
